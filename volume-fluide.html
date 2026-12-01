@@ -8,22 +8,38 @@
 <title>Volume fluide</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101724;color:#f6f8fc;font:16px system-ui;color-scheme:dark}main{max-width:650px;margin:auto;padding:24px max(16px,env(safe-area-inset-left)) 32px}h1{margin:0 0 18px;font-size:2.25rem;letter-spacing:-.045em}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}button,select{min-height:44px;border:1px solid #46566e;border-radius:10px;background:#243146;color:inherit;font:inherit;font-weight:650;padding:6px 12px}button:disabled{opacity:.45}select{max-width:52%;font-size:.9rem}.summary,article{padding:15px;border:1px solid #34435a;border-radius:15px;background:#192435;margin-top:11px}.summary{margin:14px 0;background:#1a2d49}h2{font-size:1.0625rem;margin:0}.track{height:9px;margin:11px 0 8px;background:#364660;border-radius:9px;overflow:hidden}.fill{height:100%;background:#81aaff;transition:width .2s}.done{background:#17352f;border-color:#56c49e}.done .fill,.summary .fill{background:#7ce5bc}.detail{color:#d2dbea;font-size:.875rem;margin-top:3px}.done .detail{color:#a4f5d5;font-weight:700}.controls{display:flex;gap:8px}.controls button{min-width:44px;font-size:1.25rem}.add{background:#a7c3ff;color:#101724;border-color:#a7c3ff}#copy{width:100%}strong{font-variant-numeric:tabular-nums}
+.track{position:relative;height:12px}.threshold{position:absolute;top:0;bottom:0;width:2px;background:#e5edff;opacity:.85}.fill{background:var(--accent,#81aaff)}.done .fill{background:var(--accent,#7ce5bc)}.done{border-color:var(--accent,#56c49e)}.detail{line-height:1.35}.milestones{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-top:12px}.milestones span{height:8px;border-radius:5px;background:#40506a}.milestones .lit{background:#7ce5bc}.intro{color:#d2dbea;margin:10px 0 16px}.quotas{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}.quota{border:1px solid #46566e;border-radius:12px;padding:8px 4px;text-align:center;font-size:.83rem}.quota strong{display:block;font-size:1.05rem}.quota.full{border-color:#7ce5bc}.pick{padding:8px 11px;margin:6px 0}.pick select{max-width:none;width:150px}.confirm{width:100%;margin-top:12px;background:#a7c3ff;color:#101724}#plan h2{margin-top:10px}.summary .track{display:none}
 </style>
 </head>
 <body><main>
 <h1>Volume fluide</h1>
-<nav aria-label="Choisir la semaine"><button id="prev">Préc.</button><strong id="dates"></strong><button id="next">Suiv.</button></nav>
-<section class="summary" aria-label="Bilan de la semaine"><strong id="summary" aria-live="polite"></strong><div class="track" aria-hidden="true"><div class="fill" id="total"></div></div></section>
-<button id="copy" hidden>Reprendre les objectifs précédents</button>
+<section id="plan" hidden aria-labelledby="plan-title">
+<h2 id="plan-title">Prépare ta semaine</h2>
+<p class="intro" id="plan-dates"></p>
+<div class="quotas" id="quotas" aria-live="polite"></div>
+<div id="pick-list"></div>
+<button id="confirm" class="confirm" disabled>Valider ma semaine</button>
+</section>
 <p id="notice" role="status" hidden>La sauvegarde est indisponible dans ce navigateur.</p>
+<div id="dashboard">
+<nav aria-label="Choisir la semaine"><button id="prev">Préc.</button><strong id="dates"></strong><button id="next">Suiv.</button></nav>
+<section class="summary" aria-label="Bilan de la semaine"><strong id="summary" aria-live="polite"></strong><div class="milestones" id="milestones" aria-hidden="true"></div></section>
+
 <section id="muscles" aria-label="Volumes par muscle"></section>
-</main>
+</div></main>
 <script>
 const muscles = ['Pectoraux','Dos','Épaules','Biceps','Triceps','Quadriceps','Ischios','Fessiers','Mollets','Abdos'];
-const targets = { maintien: ['Maintien',6,'6'], progression: ['Progression',10,'10–11'], focus: ['Priorité',15,'15'] };
+const targets = {
+  maintien: {label:'Maintien', min:6, max:8, quota:4, color:'#9abaff'},
+  progression: {label:'Progrès', min:9, max:12, quota:2, color:'#7ce5bc'},
+  focus: {label:'Focus', min:13, max:15, quota:4, color:'#ffc082'}
+};
+const planKey = 'volume-fluide-plans-v1';
+const levels = Object.keys(targets);
 const key = 'volume-fluide-weeks-v1';
 const get = id => document.getElementById(id);
-let history = {};
+let history = {}, plans = {};
+try { plans = JSON.parse(localStorage.getItem(planKey)) || {}; } catch {}
 try { history = JSON.parse(localStorage.getItem(key)) || {}; } catch { get('notice').hidden = false; }
 function shift(date, days) {
   const result = new Date(date);
@@ -41,27 +57,71 @@ function weekKey(date) {
 let current = monday(), selected = current;
 const format = new Intl.DateTimeFormat('fr-CH',{day:'numeric',month:'short'});
 const cards = new Map();
+const slots = muscles.map(() => get('milestones').appendChild(document.createElement('span')));
+let draft = {};
+const picks = new Map();
+function countChoices() {
+  return Object.fromEntries(levels.map(level => [
+    level, muscles.filter(muscle => draft[muscle] === level).length
+  ]));
+}
+function renderPlan() {
+  const counts = countChoices();
+  get('plan-dates').textContent = format.formatRange(current,shift(current,6));
+  get('quotas').innerHTML = levels.map(level => {
+    const {label, quota, color} = targets[level];
+    return '<div class="quota'+(counts[level]===quota?' full':'')+'"><span style="color:'+color+'">'+label+
+      '</span><strong>'+counts[level]+' / '+quota+'</strong></div>';
+  }).join('');
+  for (const [muscle,select] of picks) {
+    select.value = draft[muscle] || '';
+    for (const option of Array.from(select.options).slice(1)) {
+      option.disabled = option.value !== draft[muscle] && counts[option.value] >= targets[option.value].quota;
+    }
+  }
+  get('confirm').disabled = !levels.every(level => counts[level] === targets[level].quota);
+}
+for (const muscle of muscles) {
+  const row = document.createElement('article');
+  row.className = 'row pick';
+  const label = document.createElement('label');
+  label.textContent = muscle;
+  const select = document.createElement('select');
+  select.id = 'pick-'+picks.size;
+  label.htmlFor = select.id;
+  select.add(new Option('Choisir',''));
+  for (const [id,{label,min,max}] of Object.entries(targets)) select.add(new Option(label+' · '+min+'–'+max,id));
+  select.onchange = () => { draft[muscle] = select.value; renderPlan(); };
+  picks.set(muscle,select);
+  row.append(label,select);
+  get('pick-list').append(row);
+}
+get('confirm').onclick = () => {
+  const counts = countChoices();
+  if (!levels.every(level => counts[level] === targets[level].quota)) return;
+  const date = weekKey(current);
+  const week = history[date] ??= {};
+  for (const muscle of muscles) week[muscle] = {target:draft[muscle],sets:week[muscle]?.sets ?? 0};
+  plans[date] = true;
+  save();
+};
 for (const muscle of muscles) {
   const card = document.createElement('article');
-  card.innerHTML = '<div class="row"><h2></h2><select></select></div><div class="track" aria-hidden="true"><div class="fill"></div></div><div class="row"><div aria-live="polite"><strong></strong><div class="detail"></div></div><div class="controls"><button type="button">−</button><button class="add" type="button">+</button></div></div>';
+  card.innerHTML = '<div class="row"><h2></h2><strong class="category"></strong></div><div class="track" aria-hidden="true"><div class="fill"></div><div class="threshold"></div></div><div class="row"><div aria-live="polite"><strong></strong><div class="detail"></div></div><div class="controls"><button type="button">−</button><button class="add" type="button">+</button></div></div>';
   card.querySelector('h2').textContent = muscle;
-  const select = card.querySelector('select');
-  select.setAttribute('aria-label','Objectif pour '+muscle);
-  for (const [id,[label,,range]] of Object.entries(targets)) select.add(new Option(label+' · '+range,id));
-  select.onchange = () => update(muscle,{ target: select.value });
   const [remove, add] = card.querySelectorAll('button');
   remove.setAttribute('aria-label','Retirer une série pour '+muscle);
   add.setAttribute('aria-label','Ajouter une série pour '+muscle);
   remove.onclick = () => update(muscle,{sets: Math.max(0,volume(muscle).sets-1)});
   add.onclick = () => update(muscle,{sets: volume(muscle).sets+1});
-  cards.set(muscle,{card,select,remove,bar:card.querySelector('.fill'),count:card.querySelector('strong'),detail:card.querySelector('.detail')});
+  cards.set(muscle,{card,remove,category:card.querySelector('.category'),threshold:card.querySelector('.threshold'),bar:card.querySelector('.fill'),count:card.querySelector('strong'),detail:card.querySelector('.detail')});
   get('muscles').append(card);
 }
 function volume(muscle) {
   return history[weekKey(selected)]?.[muscle] ?? {target:'maintien',sets:0};
 }
 function save() {
-  try { localStorage.setItem(key,JSON.stringify(history)); get('notice').hidden = true; }
+  try { localStorage.setItem(key,JSON.stringify(history)); localStorage.setItem(planKey,JSON.stringify(plans)); get('notice').hidden = true; }
   catch { get('notice').hidden = false; }
   render();
 }
@@ -72,39 +132,42 @@ function update(muscle, change) {
   week[muscle] = updated;
   save();
 }
-function previousPlan() { return history[weekKey(shift(selected,-7))]; }
 function render() {
+  const needsPlan = !plans[weekKey(current)];
+  get('plan').hidden = !needsPlan;
+  get('dashboard').hidden = needsPlan;
+  if (needsPlan) { renderPlan(); return; }
   get('dates').textContent = format.formatRange(selected,shift(selected,6))+' '+shift(selected,6).getFullYear();
   get('next').disabled = selected >= current;
-  get('copy').hidden = !previousPlan() || !!history[weekKey(selected)];
   let complete = 0;
   for (const [muscle,view] of cards) {
     const {target,sets} = volume(muscle);
-    const [,minimum,range] = targets[target];
+    const {label,min:minimum,max,color} = targets[target];
+    const range = minimum+"–"+max;
     const remaining = Math.max(0,minimum-sets);
     if (!remaining) complete++;
-    view.select.value = target;
+    view.category.textContent = label;
+    view.category.style.color = color;
+    view.card.style.setProperty('--accent',color);
+    view.threshold.style.left = (minimum/max*100)+'%';
     view.remove.disabled = sets === 0;
     view.card.classList.toggle('done',remaining===0);
-    view.bar.style.width = Math.min(100,sets/minimum*100)+'%';
+    view.bar.style.width = Math.min(100,sets/max*100)+'%';
     view.count.textContent = sets+' / '+range+' séries';
-    view.detail.textContent = remaining ? 'Encore '+remaining+(remaining===1?' série':' séries') : '✓ Objectif atteint';
+    view.detail.textContent = remaining ? 'Encore '+remaining+(remaining===1?' série':' séries') : sets > max ? '✓ Objectif atteint · '+(sets-max)+' au-delà de la cible' : '✓ Objectif atteint';
   }
   get('summary').textContent = complete+' / '+muscles.length+' objectifs atteints';
-  get('total').style.width = (100*complete/muscles.length)+'%';
+  slots.forEach((slot,index) => slot.classList.toggle('lit',index<complete));
 }
 get('prev').onclick = () => {selected = shift(selected,-7); render();};
 get('next').onclick = () => {if (selected < current) selected = shift(selected,7); render();};
-get('copy').onclick = () => {
-  if (!previousPlan() || history[weekKey(selected)]) return;
-  history[weekKey(selected)] = Object.fromEntries(Object.entries(previousPlan()).map(([muscle,{target}])=>[muscle,{target,sets:0}]));
-  save();
-};
 function refreshWeek(){
   const latest = monday();
   if (weekKey(latest) === weekKey(current)) return;
   if (weekKey(selected) === weekKey(current)) selected = latest;
   current = latest;
+  selected = latest;
+  draft = {};
   render();
 }
 document.addEventListener('visibilitychange', refreshWeek);
