@@ -1,0 +1,211 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161c19"><meta name="apple-mobile-web-app-capable" content="yes"><title>Guitare Toro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#161c19;color:#f5f3e9;font:16px system-ui;color-scheme:dark}main{max-width:700px;margin:auto;padding:26px 16px 40px}h1{font-size:2.35rem;margin:0 0 22px;letter-spacing:-.055em}h2{margin:0 0 12px}nav,.row,.fields{display:flex;gap:8px;flex-wrap:wrap}nav{margin-bottom:18px}button,select{font:inherit;border:1px solid #5c6a60;color:inherit;background:#27322b;border-radius:10px;min-height:44px;padding:8px 12px}nav button{flex:1}button[aria-selected=true],button[aria-pressed=true]{background:#c5ec91;color:#182016;border-color:#c5ec91;font-weight:750}section{border:1px solid #47564b;background:#202923;border-radius:17px;padding:17px;margin-bottom:12px}label{display:grid;gap:6px;flex:1}select{width:100%;font-size:16px}.fields{margin-bottom:14px}.muted{color:#c6d0c7}.diagram{max-width:300px;margin:0 auto}svg{display:block;width:100%;height:auto}.notes{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.neck{overflow:auto;margin-top:12px}.neck table{border-collapse:collapse;min-width:max-content}.neck td,.neck th{text-align:center;min-width:42px;height:42px;border:1px solid #526155;font-size:.82rem}.neck th{color:#d4ddd5}.root{background:#c5ec91;color:#182016;font-weight:750}.tone{background:#3d5847}.scale-home{font-weight:800;color:#c5ec91}.song-section{margin:18px 0}.song-section p{margin:0 0 8px;font-weight:650}#songs-select{margin-bottom:10px}p{line-height:1.45}.fingers{font-size:.92rem}
+</style></head><body><main><h1>Guitare Toro</h1>
+<nav role="tablist" aria-label="Guitare"><button role="tab" id="tab-chords" aria-controls="chords" aria-selected="true">Accords</button><button role="tab" id="tab-notes" aria-controls="notes" aria-selected="false">Notes</button><button role="tab" id="tab-songs" aria-controls="songs" aria-selected="false">Morceaux</button></nav>
+<section id="chords" role="tabpanel" aria-labelledby="tab-chords"><div class="fields"><label>Fondamentale<select id="root"></select></label><label>Type d’accord<select id="quality"></select></label></div>
+<div id="variants" class="row" aria-label="Variantes"><button aria-pressed="true">Facile</button><button aria-pressed="false">Intermédiaire</button><button aria-pressed="false">Avancée</button></div>
+<div id="chart"></div><p class="muted fingers">0 = corde à vide · × = corde étouffée<br>Doigts 1 à 4 = index, majeur, annulaire, auriculaire.</p></section>
+<section id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden><div class="fields"><label>Fondamentale<select id="scale-root"></select></label><label>Afficher<select id="note-mode"><option value="major">Gamme majeure</option><option value="minor">Gamme mineure naturelle</option><option value="chord">Notes de l’accord sélectionné</option></select></label></div>
+<h2 id="notes-title"></h2><p id="note-explanation" class="muted"></p><div id="note-buttons" class="notes"></div><p id="positions" aria-live="polite"></p><div class="neck" id="neck"></div><p class="muted">Accordage standard. La corde la plus aiguë est en haut du tableau. La case 0 correspond à la corde à vide.</p></section>
+<section id="songs" role="tabpanel" aria-labelledby="tab-songs" hidden><label>Morceau<select id="songs-select"></select></label><div id="song"></div></section>
+</main><script>
+const $ = id => document.getElementById(id);
+const roots = ['Do','Do♯ / Ré♭','Ré','Mi♭','Mi','Fa','Fa♯ / Sol♭','Sol','La♭','La','Si♭','Si'];
+const naturals = [0,2,4,5,7,9,11], letters = ['Do','Ré','Mi','Fa','Sol','La','Si'];
+const open = [40,45,50,55,59,64], strings = ['Mi grave','La','Ré','Sol','Si','Mi aigu'];
+const types = {
+  major:['Majeur',[0,4,7],[0,2,4]], minor:['Mineur',[0,3,7],[0,2,4]],
+  seven:['7 dominante',[0,4,7,10],[0,2,4,6]], maj7:['Majeur 7',[0,4,7,11],[0,2,4,6]],
+  min7:['Mineur 7',[0,3,7,10],[0,2,4,6]], sus2:['Suspendu 2',[0,2,7],[0,1,4]],
+  sus4:['Suspendu 4',[0,5,7],[0,3,4]], dim:['Diminué',[0,3,6],[0,2,4]],
+  aug:['Augmenté',[0,4,8],[0,2,4]], six:['Majeur 6',[0,4,7,9],[0,2,4,5]],
+  min6:['Mineur 6',[0,3,7,9],[0,2,4,5]], halfdim:['Mineur 7♭5',[0,3,6,10],[0,2,4,6]],
+  dim7:['Diminué 7',[0,3,6,9],[0,2,4,6]], add9:['Add9',[0,4,7,2],[0,2,4,1]]
+};
+const scale = {
+ major:['Gamme majeure',[0,2,4,5,7,9,11,12],[0,1,2,3,4,5,6,0]],
+ minor:['Gamme mineure naturelle',[0,2,3,5,7,8,10,12],[0,1,2,3,4,5,6,0]]
+};
+const tabs = ['chords','notes','songs'];
+function show(tab) {
+  for(const name of tabs) {
+    $(name).hidden = name !== tab;
+    $('tab-'+name).setAttribute('aria-selected',String(name===tab));
+  }
+}
+for(const tab of tabs) $('tab-'+tab).onclick = () => show(tab);
+for(const field of ['root','scale-root']) roots.forEach((name,i)=>$(field).add(new Option(name,i)));
+for(const [key,[name]] of Object.entries(types)) $('quality').add(new Option(name,key));
+const mod = number => (number%12+12)%12;
+function spell(root, intervals, degrees, minor) {
+  const flat = [1,3,8,10].includes(root) || (minor && root===6);
+  const first = naturals.indexOf(root);
+  const base = first>=0 ? first : naturals.findIndex(note=>mod(note+(flat?-1:1))===root);
+  return intervals.map((step,i)=>{
+    const letter = (base+degrees[i])%7;
+    const difference = mod(root+step-naturals[letter]+6)-6;
+    return letters[letter]+(difference>0?'♯'.repeat(difference):'♭'.repeat(-difference));
+  });
+}
+const openShapes = {
+ '0major':[[-1,3,2,0,1,0],[0,3,2,0,1,0]],
+ '2major':[[-1,-1,0,2,3,2]], '4major':[[0,2,2,1,0,0]], '5major':[[-1,-1,3,2,1,1]],
+ '7major':[[3,-1,0,0,0,3],[3,2,0,0,0,3],[3,2,0,0,3,3]],
+ '9major':[[-1,0,2,2,2,0]], '4minor':[[0,2,2,0,0,0]], '9minor':[[-1,0,2,2,1,0]],
+ '2minor':[[-1,-1,0,2,3,1]]
+};
+function fingering(shape) {
+  const remaining = new Set(shape.map((f,i)=>f>0?i:-1).filter(i=>i>=0));
+  const fingers = {}, barres = [];
+  let next = 1;
+  const frets = [...new Set(shape.filter(f=>f>0))].sort((a,b)=>a-b);
+  for(const fret of frets) {
+    for(const start of Array.from(remaining).filter(i=>shape[i]===fret)) {
+      if(!remaining.has(start)) continue;
+      let end=start;
+      for(let i=start+1;i<6 && shape[i]>=fret;i++) if(shape[i]===fret) end=i;
+      if(end>start) barres.push({start,end,fret,finger:next});
+      for(let i=start;i<=end;i++) if(shape[i]===fret){fingers[i]=next;remaining.delete(i);}
+      next++;
+    }
+  }
+  return {fingers,barres,count:next-1};
+}
+const cache = new Map();
+function shapes(root,quality) {
+  const key = root+quality;
+  if(cache.has(key)) return cache.get(key);
+  const tones = types[quality][1].map(step=>mod(root+step));
+  const candidates = new Map();
+  for(let position=0;position<=12;position++){
+    const shape=[];
+    function visit(string){
+      if(string===6){
+        const sounding=shape.flatMap((f,i)=>f>=0?[mod(open[i]+f)]:[]);
+        if(sounding.length<tones.length || !tones.every(t=>sounding.includes(t)))return;
+        const first=shape.findIndex(f=>f>=0), last=shape.findLastIndex(f=>f>=0);
+        if(shape.slice(first,last).filter(f=>f<0).length>1)return;
+        const fing=fingering(shape);
+        if(fing.count>4)return;
+        const pressed=shape.filter(f=>f>0);
+        const span=pressed.length?Math.max(...pressed)-Math.min(...pressed):0;
+        const score=fing.count*1.8+fing.barres.length*2+span*.8+(pressed.length?Math.min(...pressed):0)*.3+
+          (sounding[0]===root?0:1.8)+(6-sounding.length)*.16;
+        candidates.set(shape.join(','),{shape:[...shape],score});
+        return;
+      }
+      shape.push(-1);visit(string+1);shape.pop();
+      for(let fret=position;fret<=position+3;fret++) {
+        if(!tones.includes(mod(open[string]+fret)))continue;
+        shape.push(fret);visit(string+1);shape.pop();
+      }
+    }
+    visit(0);
+  }
+  const ordered=[...candidates.values()].sort((a,b)=>a.score-b.score);
+  const picked=[...(openShapes[key] || [])];
+  const used=new Set(picked.map(shape=>shape.join(',')));
+  const center=shape=>Math.min(...shape.filter(f=>f>0),16);
+  while(picked.length<3) {
+    const options=ordered.filter(candidate=>!used.has(candidate.shape.join(',')));
+    const last=picked.at(-1);
+    const preferred=last && options.find(candidate=>center(candidate.shape)>=center(last)+2);
+    const chosen=(preferred||options[0])?.shape;
+    if(!chosen)break;
+    picked.push(chosen);
+    used.add(chosen.join(','));
+  }
+  cache.set(key,picked);
+  return picked;
+}
+let variant=0;
+const variantButtons=Array.from($('variants').children);
+variantButtons.forEach((button,index)=>button.onclick=()=>{variant=index;renderChord();});
+function renderChord(){
+  const root=Number($('root').value), quality=$('quality').value;
+  const shape=shapes(root,quality)[variant];
+  variantButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===variant)));
+  const [name,intervals,degrees]=types[quality];
+  const names=spell(root,intervals,degrees,quality.startsWith('min'));
+  const fing=fingering(shape);
+  const start=Math.max(1,Math.min(...shape.filter(f=>f>0)));
+  const top=start<=2?1:start;
+  const rows=Math.max(4,Math.max(...shape)-top+1);
+  const height=63+rows*36;
+  const x=i=>52+i*37, y=f=>45+(f-top+.5)*36;
+  let drawing='';
+  for(let i=0;i<=rows;i++) drawing+='<path d="M52 '+(45+i*36)+'H237" stroke="#aeb8ae" stroke-width="'+(i===0&&top===1?4:1)+'"/>';
+  for(let i=0;i<6;i++) {
+    drawing+='<path d="M'+x(i)+' 45V'+(45+rows*36)+'" stroke="#aeb8ae"/>';
+    if(shape[i]<=0) drawing+='<text x="'+x(i)+'" y="31">'+(shape[i]===0?'0':'×')+'</text>';
+  }
+  for(const barre of fing.barres) drawing+='<path d="M'+x(barre.start)+' '+y(barre.fret)+'H'+x(barre.end)+'" stroke="#c5ec91" stroke-width="18" stroke-linecap="round"/>';
+  shape.forEach((f,i)=>{if(f>0) drawing+='<circle cx="'+x(i)+'" cy="'+y(f)+'" r="12" fill="#c5ec91"/><text x="'+x(i)+'" y="'+(y(f)+5)+'" fill="#182016">'+fing.fingers[i]+'</text>';});
+  drawing+='<text x="24" y="'+(y(top)+5)+'">'+top+'</text>';
+  const position=shape.map((f,i)=>strings[i]+' '+(f<0?'étouffée':f===0?'à vide':'case '+f+', doigt '+fing.fingers[i])).join(' · ');
+  $('chart').innerHTML='<h2 style="margin-top:18px">'+names[0]+' '+name.toLowerCase()+'</h2><p class="muted">'+names.join(' · ')+'</p><div class="diagram"><svg role="img" aria-label="'+position+'" viewBox="0 0 288 '+height+'" fill="#f5f3e9" font-size="15" text-anchor="middle">'+drawing+'</svg></div><p class="muted fingers">'+position+'</p>';
+}
+let pickedNote=null;
+function renderNotes(){
+  const mode=$('note-mode').value, isChord=mode==='chord', root=Number($(isChord?'root':'scale-root').value);
+  $('scale-root').disabled=isChord;
+  const [name,intervals,degrees]=isChord?types[$('quality').value]:scale[mode];
+  const names=spell(root,intervals,degrees,mode==='minor'||(isChord && $('quality').value.startsWith('min')));
+  const pcs=intervals.map(step=>mod(root+step));
+  $('notes-title').textContent=names[0]+' · '+name;
+  $('note-explanation').textContent=isChord?'Les notes qui composent l’accord. Choisis une note pour repérer ses positions.':'Les notes de la gamme dans l’ordre. Choisis une note pour la repérer sur le manche.';
+  $('note-buttons').replaceChildren();
+  names.forEach((note,i)=>{
+    const button=document.createElement('button');
+    button.textContent=note;
+    button.setAttribute('aria-pressed',String(pickedNote===i));
+    button.onclick=()=>{pickedNote=pickedNote===i?null:i;renderNotes();$('note-buttons').children[i].focus();};
+    $('note-buttons').append(button);
+  });
+  const positions=[];
+  let table='<table aria-label="Manche, de la case 0 à 12"><thead><tr><th scope="col">Corde</th>';
+  for(let fret=0;fret<=12;fret++)table+='<th scope="col">'+fret+'</th>';
+  table+='</tr></thead><tbody>';
+  for(let i=5;i>=0;i--){
+    table+='<tr><th scope="row">'+strings[i]+'</th>';
+    for(let fret=0;fret<=12;fret++){
+      const pc=mod(open[i]+fret), index=pcs.indexOf(pc);
+      const show=index>=0&&(pickedNote===null||pc===pcs[pickedNote]);
+      if(show&&pickedNote!==null)positions.push(strings[i]+' '+(fret===0?'à vide':'case '+fret));
+      table+='<td'+(show?' class="'+(pc===root?'root':'tone')+'"':'')+'>'+(show?names[index]:'')+'</td>';
+    }
+    table+='</tr>';
+  }
+  $('neck').innerHTML=table+'</tbody></table>';
+  $('positions').textContent=pickedNote===null?'':names[pickedNote]+' · '+positions.join(' · ');
+}
+for(const id of ['root','quality']) $(id).onchange=()=>{variant=0;pickedNote=null;renderChord();renderNotes();};
+for(const id of ['scale-root','note-mode']) $(id).onchange=()=>{pickedNote=null;renderNotes();};
+const songs=[
+ ['Au clair de la lune','Do majeur',[['Phrase 1',[0,0,7,0]],['Phrase 2',[0,0,7,0]],['Phrase 3',[7,0,7,7]],['Phrase 4',[0,0,7,0]]]],
+ ['Frère Jacques','Do majeur',[['Phrase 1',[0,0]],['Phrase 2',[0,0]],['Phrase 3',[0,0]],['Phrase 4',[7,0]]]],
+ ['Ode à la joie','Sol majeur',[['Phrase 1',[7,2,7,2]],['Phrase 2',[7,2,7,7]]]],
+ ['Amazing Grace','Sol majeur',[['Phrase 1',[7,0,7,7]],['Phrase 2',[7,7,2,2]],['Phrase 3',[7,0,7,7]],['Phrase 4',[7,2,7,7]]]]
+];
+songs.forEach(([name],index)=>$('songs-select').add(new Option(name,index)));
+function renderSong(){
+  const [name,key,parts]=songs[Number($('songs-select').value)];
+  const pane=$('song');
+  pane.innerHTML='<h2>'+name+'</h2><p class="muted">'+key+' · Accompagnement simplifié. Touche un accord pour ouvrir son doigté.</p>';
+  for(const [label,chords] of parts){
+    const part=document.createElement('div');
+    part.className='song-section';
+    part.innerHTML='<p>'+label+'</p><div class="row"></div>';
+    for(const root of chords){
+      const button=document.createElement('button');
+      button.textContent=roots[root];
+      button.onclick=()=>{$('root').value=root;$('quality').value='major';$('root').onchange();show('chords');};
+      part.lastChild.append(button);
+    }
+    pane.append(part);
+  }
+}
+$('songs-select').onchange=renderSong;
+renderChord();renderNotes();renderSong();
+</script></body></html>
