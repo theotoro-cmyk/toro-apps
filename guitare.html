@@ -1,13 +1,17 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161c19"><meta name="apple-mobile-web-app-capable" content="yes"><title>Guitare Toro</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#161c19;color:#f5f3e9;font:16px system-ui;color-scheme:dark}main{max-width:700px;margin:auto;padding:26px 16px 40px}h1{font-size:2.35rem;margin:0 0 22px;letter-spacing:-.055em}h2{margin:0 0 12px}nav,.row,.fields{display:flex;gap:8px;flex-wrap:wrap}nav{margin-bottom:18px}button,select{font:inherit;border:1px solid #5c6a60;color:inherit;background:#27322b;border-radius:10px;min-height:44px;padding:8px 12px}nav button{flex:1}button[aria-selected=true],button[aria-pressed=true]{background:#c5ec91;color:#182016;border-color:#c5ec91;font-weight:750}section{border:1px solid #47564b;background:#202923;border-radius:17px;padding:17px;margin-bottom:12px}label{display:grid;gap:6px;flex:1}select{width:100%;font-size:16px}.fields{margin-bottom:14px}.muted{color:#c6d0c7}.diagram{max-width:300px;margin:0 auto}svg{display:block;width:100%;height:auto}.notes{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.neck{overflow:auto;margin-top:12px}.neck table{border-collapse:collapse;min-width:max-content}.neck td,.neck th{text-align:center;min-width:42px;height:42px;border:1px solid #526155;font-size:.82rem}.neck th{color:#d4ddd5}.root{background:#c5ec91;color:#182016;font-weight:750}.tone{background:#3d5847}.scale-home{font-weight:800;color:#c5ec91}.song-section{margin:18px 0}.song-section p{margin:0 0 8px;font-weight:650}#songs-select{margin-bottom:10px}p{line-height:1.45}.fingers{font-size:.92rem}
+.neck{max-width:350px;margin:12px auto;overflow:visible}.neck svg{border-radius:14px}.diagram{max-width:340px}.reading{font-size:.95rem;color:#dce4dc;margin:10px 0}.finger-guide{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.92rem}.finger-guide span{white-space:nowrap}
 </style></head><body><main><h1>Guitare Toro</h1>
 <nav role="tablist" aria-label="Guitare"><button role="tab" id="tab-chords" aria-controls="chords" aria-selected="true">Accords</button><button role="tab" id="tab-notes" aria-controls="notes" aria-selected="false">Notes</button><button role="tab" id="tab-songs" aria-controls="songs" aria-selected="false">Morceaux</button></nav>
 <section id="chords" role="tabpanel" aria-labelledby="tab-chords"><div class="fields"><label>Fondamentale<select id="root"></select></label><label>Type d’accord<select id="quality"></select></label></div>
 <div id="variants" class="row" aria-label="Variantes"><button aria-pressed="true">Facile</button><button aria-pressed="false">Intermédiaire</button><button aria-pressed="false">Avancée</button></div>
-<div id="chart"></div><p class="muted fingers">0 = corde à vide · × = corde étouffée<br>Doigts 1 à 4 = index, majeur, annulaire, auriculaire.</p></section>
+<div id="chart"></div>
+<p class="reading"><strong>Sur le dessin</strong> · Les cases sont indiquées à gauche. Le chiffre dans chaque rond indique le doigt.</p>
+<div class="finger-guide"><span>1 Index</span><span>2 Majeur</span><span>3 Annulaire</span><span>4 Auriculaire</span></div>
+<p class="muted fingers">0 = corde à vide · × = corde à éviter.</p></section>
 <section id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden><div class="fields"><label>Fondamentale<select id="scale-root"></select></label><label>Afficher<select id="note-mode"><option value="major">Gamme majeure</option><option value="minor">Gamme mineure naturelle</option><option value="chord">Notes de l’accord sélectionné</option></select></label></div>
-<h2 id="notes-title"></h2><p id="note-explanation" class="muted"></p><div id="note-buttons" class="notes"></div><p id="positions" aria-live="polite"></p><div class="neck" id="neck"></div><p class="muted">Accordage standard. La corde la plus aiguë est en haut du tableau. La case 0 correspond à la corde à vide.</p></section>
+<h2 id="notes-title"></h2><p id="note-explanation" class="muted"></p><div id="note-buttons" class="notes"></div><p id="positions" aria-live="polite"></p><div class="neck" id="neck"></div><p class="muted">Le manche se lit de haut en bas, du sillet vers le corps. À gauche, le Mi grave. À droite, le Mi aigu. Les notes au-dessus du sillet se jouent à vide.</p></section>
 <section id="songs" role="tabpanel" aria-labelledby="tab-songs" hidden><label>Morceau<select id="songs-select"></select></label><div id="song"></div></section>
 </main><script>
 const $ = id => document.getElementById(id);
@@ -49,7 +53,7 @@ function spell(root, intervals, degrees, minor) {
   });
 }
 const openShapes = {
- '0major':[[-1,3,2,0,1,0],[0,3,2,0,1,0]],
+ '0major':[[-1,3,2,0,1,0],[-1,-1,5,5,5,3],[-1,3,5,5,5,3]],
  '2major':[[-1,-1,0,2,3,2]], '4major':[[0,2,2,1,0,0]], '5major':[[-1,-1,3,2,1,1]],
  '7major':[[3,-1,0,0,0,3],[3,2,0,0,0,3],[3,2,0,0,3,3]],
  '9major':[[-1,0,2,2,2,0]], '4minor':[[0,2,2,0,0,0]], '9minor':[[-1,0,2,2,1,0]],
@@ -72,6 +76,16 @@ function fingering(shape) {
   }
   return {fingers,barres,count:next-1};
 }
+const cMajorFingers = [
+  {fingers:{1:3,2:2,4:1},barres:[]},
+  {fingers:{2:2,3:3,4:4,5:1},barres:[]},
+  {fingers:{1:1,2:2,3:3,4:4,5:1},barres:[{start:1,end:5,fret:3}]}
+];
+const cMajorTips = [
+  'Accord ouvert. Joue les cinq cordes à partir de La.',
+  'Quatre cordes aiguës. Place l’index case 3 sur le Mi aigu, puis les trois autres doigts case 5.',
+  'Barré à la case 3. Pose l’index de La à Mi aigu, puis place les trois autres doigts case 5.'
+];
 const cache = new Map();
 function shapes(root,quality) {
   const key = root+quality;
@@ -106,12 +120,11 @@ function shapes(root,quality) {
   const ordered=[...candidates.values()].sort((a,b)=>a.score-b.score);
   const picked=[...(openShapes[key] || [])];
   const used=new Set(picked.map(shape=>shape.join(',')));
-  const center=shape=>Math.min(...shape.filter(f=>f>0),16);
   while(picked.length<3) {
     const options=ordered.filter(candidate=>!used.has(candidate.shape.join(',')));
-    const last=picked.at(-1);
-    const preferred=last && options.find(candidate=>center(candidate.shape)>=center(last)+2);
-    const chosen=(preferred||options[0])?.shape;
+    const difficulty = [0, .22, .55][picked.length];
+    const index = Math.floor((options.length - 1) * difficulty);
+    const chosen=options[Math.max(0,index)]?.shape;
     if(!chosen)break;
     picked.push(chosen);
     used.add(chosen.join(','));
@@ -128,23 +141,24 @@ function renderChord(){
   variantButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===variant)));
   const [name,intervals,degrees]=types[quality];
   const names=spell(root,intervals,degrees,quality.startsWith('min'));
-  const fing=fingering(shape);
+  const fing=root===0&&quality==='major'?cMajorFingers[variant]:fingering(shape);
   const start=Math.max(1,Math.min(...shape.filter(f=>f>0)));
   const top=start<=2?1:start;
   const rows=Math.max(4,Math.max(...shape)-top+1);
-  const height=63+rows*36;
-  const x=i=>52+i*37, y=f=>45+(f-top+.5)*36;
+  const height=84+rows*36;
+  const x=i=>90+i*39, y=f=>45+(f-top+.5)*36;
   let drawing='';
-  for(let i=0;i<=rows;i++) drawing+='<path d="M52 '+(45+i*36)+'H237" stroke="#aeb8ae" stroke-width="'+(i===0&&top===1?4:1)+'"/>';
+  for(let i=0;i<=rows;i++) drawing+='<path d="M90 '+(45+i*36)+'H285" stroke="#aeb8ae" stroke-width="'+(i===0&&top===1?4:1)+'"/>';
   for(let i=0;i<6;i++) {
     drawing+='<path d="M'+x(i)+' 45V'+(45+rows*36)+'" stroke="#aeb8ae"/>';
     if(shape[i]<=0) drawing+='<text x="'+x(i)+'" y="31">'+(shape[i]===0?'0':'×')+'</text>';
   }
   for(const barre of fing.barres) drawing+='<path d="M'+x(barre.start)+' '+y(barre.fret)+'H'+x(barre.end)+'" stroke="#c5ec91" stroke-width="18" stroke-linecap="round"/>';
   shape.forEach((f,i)=>{if(f>0) drawing+='<circle cx="'+x(i)+'" cy="'+y(f)+'" r="12" fill="#c5ec91"/><text x="'+x(i)+'" y="'+(y(f)+5)+'" fill="#182016">'+fing.fingers[i]+'</text>';});
-  drawing+='<text x="24" y="'+(y(top)+5)+'">'+top+'</text>';
+  for(let i=0;i<rows;i++) drawing+='<text x="72" y="'+(y(top+i)+5)+'" text-anchor="end" font-size="12">Case '+(top+i)+'</text>';
+  shape.forEach((_,i)=>{drawing+='<text x="'+x(i)+'" y="'+(height-17)+'" font-size="12">'+['Mi','La','Ré','Sol','Si','Mi'][i]+'</text>';});
   const position=shape.map((f,i)=>strings[i]+' '+(f<0?'étouffée':f===0?'à vide':'case '+f+', doigt '+fing.fingers[i])).join(' · ');
-  $('chart').innerHTML='<h2 style="margin-top:18px">'+names[0]+' '+name.toLowerCase()+'</h2><p class="muted">'+names.join(' · ')+'</p><div class="diagram"><svg role="img" aria-label="'+position+'" viewBox="0 0 288 '+height+'" fill="#f5f3e9" font-size="15" text-anchor="middle">'+drawing+'</svg></div><p class="muted fingers">'+position+'</p>';
+  $('chart').innerHTML='<h2 style="margin-top:18px">'+names[0]+' '+name.toLowerCase()+'</h2><p class="muted">'+names.join(' · ')+'</p><div class="diagram"><svg role="img" aria-label="'+position+'" viewBox="0 0 318 '+height+'" fill="#f5f3e9" font-size="15" text-anchor="middle">'+drawing+'</svg></div>'+(root===0&&quality==='major'?'<p class="reading">'+cMajorTips[variant]+'</p>':'')+'<p class="muted fingers">'+position+'</p>';
 }
 let pickedNote=null;
 function renderNotes(){
@@ -164,20 +178,28 @@ function renderNotes(){
     $('note-buttons').append(button);
   });
   const positions=[];
-  let table='<table aria-label="Manche, de la case 0 à 12"><thead><tr><th scope="col">Corde</th>';
-  for(let fret=0;fret<=12;fret++)table+='<th scope="col">'+fret+'</th>';
-  table+='</tr></thead><tbody>';
-  for(let i=5;i>=0;i--){
-    table+='<tr><th scope="row">'+strings[i]+'</th>';
+  const x=i=>70+i*43, y=f=>78+(f-.5)*34;
+  let drawing='<rect x="50" y="78" width="255" height="408" rx="4" fill="#594030"/>';
+  for(let i=1;i<=12;i++){
+    drawing+='<path d="M50 '+(78+i*34)+'H305" stroke="#c1b0a1" stroke-width="1.4"/>';
+    drawing+='<text x="43" y="'+(y(i)+4)+'" text-anchor="end" font-size="11">Case '+i+'</text>';
+  }
+  for(let i=0;i<6;i++){
+    drawing+='<text x="'+x(i)+'" y="24" font-size="12">'+['Mi','La','Ré','Sol','Si','Mi'][i]+'</text>';
+    drawing+='<path d="M'+x(i)+' 78V486" stroke="#e4d8c5" stroke-width="'+(2.6-i*.32)+'"/>';
+  }
+  drawing+='<path d="M50 78H305" stroke="#f1e8d5" stroke-width="5"/>';
+  for(let i=0;i<6;i++){
     for(let fret=0;fret<=12;fret++){
       const pc=mod(open[i]+fret), index=pcs.indexOf(pc);
-      const show=index>=0&&(pickedNote===null||pc===pcs[pickedNote]);
-      if(show&&pickedNote!==null)positions.push(strings[i]+' '+(fret===0?'à vide':'case '+fret));
-      table+='<td'+(show?' class="'+(pc===root?'root':'tone')+'"':'')+'>'+(show?names[index]:'')+'</td>';
+      if(index<0 || (pickedNote!==null && pc!==pcs[pickedNote]))continue;
+      const cy=fret===0?53:y(fret);
+      if(pickedNote!==null)positions.push(strings[i]+' '+(fret===0?'à vide':'case '+fret));
+      drawing+='<circle cx="'+x(i)+'" cy="'+cy+'" r="14" fill="'+(pc===root?'#c5ec91':'#e8ddc8')+'"/>';
+      drawing+='<text x="'+x(i)+'" y="'+(cy+4)+'" font-size="10.5" font-weight="700" fill="#182016">'+names[index]+'</text>';
     }
-    table+='</tr>';
   }
-  $('neck').innerHTML=table+'</tbody></table>';
+  $('neck').innerHTML='<svg role="img" aria-label="Manche de guitare, cordes du Mi grave au Mi aigu, de la corde à vide à la case 12" viewBox="0 0 320 500" fill="#f5f3e9" text-anchor="middle">'+drawing+'</svg>';
   $('positions').textContent=pickedNote===null?'':names[pickedNote]+' · '+positions.join(' · ');
 }
 for(const id of ['root','quality']) $(id).onchange=()=>{variant=0;pickedNote=null;renderChord();renderNotes();};
