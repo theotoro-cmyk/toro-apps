@@ -1,8 +1,8 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161c19"><meta name="apple-mobile-web-app-capable" content="yes"><title>Guitare Toro</title>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161c19"><meta name="apple-mobile-web-app-capable" content="yes"><title>Guitare Toro</title><link rel="apple-touch-icon" sizes="180x180" href="guitare-icon.png"><link rel="icon" type="image/png" href="guitare-icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#161c19;color:#f5f3e9;font:16px system-ui;color-scheme:dark}main{max-width:700px;margin:auto;padding:26px 16px 40px}h1{font-size:2.35rem;margin:0 0 22px;letter-spacing:-.055em}h2{margin:0 0 12px}nav,.row,.fields{display:flex;gap:8px;flex-wrap:wrap}nav{margin-bottom:18px}button,select{font:inherit;border:1px solid #5c6a60;color:inherit;background:#27322b;border-radius:10px;min-height:44px;padding:8px 12px}nav button{flex:1}button[aria-selected=true],button[aria-pressed=true]{background:#c5ec91;color:#182016;border-color:#c5ec91;font-weight:750}section{border:1px solid #47564b;background:#202923;border-radius:17px;padding:17px;margin-bottom:12px}label{display:grid;gap:6px;flex:1}select{width:100%;font-size:16px}.fields{margin-bottom:14px}.muted{color:#c6d0c7}.diagram{max-width:300px;margin:0 auto}svg{display:block;width:100%;height:auto}.notes{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.neck{overflow:auto;margin-top:12px}.neck table{border-collapse:collapse;min-width:max-content}.neck td,.neck th{text-align:center;min-width:42px;height:42px;border:1px solid #526155;font-size:.82rem}.neck th{color:#d4ddd5}.root{background:#c5ec91;color:#182016;font-weight:750}.tone{background:#3d5847}.scale-home{font-weight:800;color:#c5ec91}.song-section{margin:18px 0}.song-section p{margin:0 0 8px;font-weight:650}#songs-select{margin-bottom:10px}p{line-height:1.45}.fingers{font-size:.92rem}
 .neck{max-width:350px;margin:12px auto;overflow:visible}.neck svg{border-radius:14px}.diagram{max-width:340px}.reading{font-size:.95rem;color:#dce4dc;margin:10px 0}.finger-guide{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.92rem}.finger-guide span{white-space:nowrap}
-</style></head><body><main><h1>Guitare Toro</h1>
+.scale-sequence{display:flex;flex-wrap:wrap;gap:6px}.scale-sequence span{display:inline-grid;place-items:center;gap:2px;min-width:34px;padding:5px;border-radius:7px;background:#314136;font-weight:700}.scale-sequence small{color:#c6d0c7}.song-section .row{margin-bottom:7px}.song-section button{min-width:48px}</style></head><body><main><h1>Guitare Toro</h1>
 <nav role="tablist" aria-label="Guitare"><button role="tab" id="tab-chords" aria-controls="chords" aria-selected="true">Accords</button><button role="tab" id="tab-notes" aria-controls="notes" aria-selected="false">Notes</button><button role="tab" id="tab-songs" aria-controls="songs" aria-selected="false">Morceaux</button></nav>
 <section id="chords" role="tabpanel" aria-labelledby="tab-chords"><div class="fields"><label>Fondamentale<select id="root"></select></label><label>Type d’accord<select id="quality"></select></label></div>
 <div id="variants" class="row" aria-label="Variantes"><button aria-pressed="true">Facile</button><button aria-pressed="false">Intermédiaire</button><button aria-pressed="false">Avancée</button></div>
@@ -24,6 +24,7 @@ const types = {
   min7:['Mineur 7',[0,3,7,10],[0,2,4,6]], sus2:['Suspendu 2',[0,2,7],[0,1,4]],
   sus4:['Suspendu 4',[0,5,7],[0,3,4]], dim:['Diminué',[0,3,6],[0,2,4]],
   aug:['Augmenté',[0,4,8],[0,2,4]], six:['Majeur 6',[0,4,7,9],[0,2,4,5]],
+  minMaj7:['Mineur majeur 7',[0,3,7,11],[0,2,4,6]], sevenSus4:['7 suspendu 4',[0,5,7,10],[0,3,4,6]],
   min6:['Mineur 6',[0,3,7,9],[0,2,4,5]], halfdim:['Mineur 7♭5',[0,3,6,10],[0,2,4,6]],
   dim7:['Diminué 7',[0,3,6,9],[0,2,4,6]], add9:['Add9',[0,4,7,2],[0,2,4,1]]
 };
@@ -161,6 +162,23 @@ function renderChord(){
   $('chart').innerHTML='<h2 style="margin-top:18px">'+names[0]+' '+name.toLowerCase()+'</h2><p class="muted">'+names.join(' · ')+'</p><div class="diagram"><svg role="img" aria-label="'+position+'" viewBox="0 0 318 '+height+'" fill="#f5f3e9" font-size="15" text-anchor="middle">'+drawing+'</svg></div>'+(root===0&&quality==='major'?'<p class="reading">'+cMajorTips[variant]+'</p>':'')+'<p class="muted fingers">'+position+'</p>';
 }
 let pickedNote=null;
+function scalePath(root, intervals) {
+  const fretLimit = 5;
+  const positions = open.flatMap((pitch,string)=>Array.from({length:fretLimit+1},(_,fret)=>({pitch:pitch+fret,string,fret})));
+  const starts = positions.filter(note=>mod(note.pitch)===root).sort((a,b)=>a.pitch-b.pitch || a.fret-b.fret);
+  for(const start of starts){
+    const result=[start];
+    for(const step of intervals.slice(1)){
+      const previous=result.at(-1);
+      const candidates=positions.filter(note=>note.pitch===start.pitch+step&&note.string>=previous.string);
+      candidates.sort((a,b)=>a.fret-b.fret);
+      if(!candidates.length)break;
+      result.push(candidates[0]);
+    }
+    if(result.length===intervals.length)return result;
+  }
+  return [];
+}
 function renderNotes(){
   const mode=$('note-mode').value, isChord=mode==='chord', root=Number($(isChord?'root':'scale-root').value);
   $('scale-root').disabled=isChord;
@@ -168,9 +186,19 @@ function renderNotes(){
   const names=spell(root,intervals,degrees,mode==='minor'||(isChord && $('quality').value.startsWith('min')));
   const pcs=intervals.map(step=>mod(root+step));
   $('notes-title').textContent=names[0]+' · '+name;
-  $('note-explanation').textContent=isChord?'Les notes qui composent l’accord. Choisis une note pour repérer ses positions.':'Les notes de la gamme dans l’ordre. Choisis une note pour la repérer sur le manche.';
+  $('note-explanation').textContent=isChord?'Les notes qui composent l’accord. Choisis une note pour repérer ses positions.':'Joue les repères 1 à 8 dans l’ordre. Le 8 est la même note qu’au départ, une octave plus haut.';
+  const route=isChord?[]:scalePath(root,intervals);
+  const lastFret=isChord?12:Math.max(4,...route.map(note=>note.fret));
+  const neckBottom=78+lastFret*34;
+  $('note-buttons').classList.toggle('scale-sequence',!isChord);
   $('note-buttons').replaceChildren();
   names.forEach((note,i)=>{
+    if(!isChord){
+      const step=document.createElement('span');
+      step.innerHTML='<small>'+(i+1)+'</small>'+note;
+      $('note-buttons').append(step);
+      return;
+    }
     const button=document.createElement('button');
     button.textContent=note;
     button.setAttribute('aria-pressed',String(pickedNote===i));
@@ -179,51 +207,543 @@ function renderNotes(){
   });
   const positions=[];
   const x=i=>70+i*43, y=f=>78+(f-.5)*34;
-  let drawing='<rect x="50" y="78" width="255" height="408" rx="4" fill="#594030"/>';
-  for(let i=1;i<=12;i++){
+  let drawing='<rect x="50" y="78" width="255" height="'+(neckBottom-78)+'" rx="4" fill="#594030"/>';
+  for(let i=1;i<=lastFret;i++){
     drawing+='<path d="M50 '+(78+i*34)+'H305" stroke="#c1b0a1" stroke-width="1.4"/>';
     drawing+='<text x="43" y="'+(y(i)+4)+'" text-anchor="end" font-size="11">Case '+i+'</text>';
   }
   for(let i=0;i<6;i++){
     drawing+='<text x="'+x(i)+'" y="24" font-size="12">'+['Mi','La','Ré','Sol','Si','Mi'][i]+'</text>';
-    drawing+='<path d="M'+x(i)+' 78V486" stroke="#e4d8c5" stroke-width="'+(2.6-i*.32)+'"/>';
+    drawing+='<path d="M'+x(i)+' 78V'+neckBottom+'" stroke="#e4d8c5" stroke-width="'+(2.6-i*.32)+'"/>';
   }
   drawing+='<path d="M50 78H305" stroke="#f1e8d5" stroke-width="5"/>';
   for(let i=0;i<6;i++){
-    for(let fret=0;fret<=12;fret++){
-      const pc=mod(open[i]+fret), index=pcs.indexOf(pc);
+    for(let fret=0;fret<=lastFret;fret++){
+      const pc=mod(open[i]+fret);
+      const index=isChord?pcs.indexOf(pc):route.findIndex(note=>note.string===i&&note.fret===fret);
       if(index<0 || (pickedNote!==null && pc!==pcs[pickedNote]))continue;
       const cy=fret===0?53:y(fret);
       if(pickedNote!==null)positions.push(strings[i]+' '+(fret===0?'à vide':'case '+fret));
-      drawing+='<circle cx="'+x(i)+'" cy="'+cy+'" r="14" fill="'+(pc===root?'#c5ec91':'#e8ddc8')+'"/>';
-      drawing+='<text x="'+x(i)+'" y="'+(cy+4)+'" font-size="10.5" font-weight="700" fill="#182016">'+names[index]+'</text>';
+      drawing+='<circle cx="'+x(i)+'" cy="'+cy+'" r="'+(isChord?14:18)+'" fill="'+(pc===root?'#c5ec91':'#e8ddc8')+'"/>';
+      drawing+='<text x="'+x(i)+'" y="'+(cy+4)+'" font-size="10.5" font-weight="700" fill="#182016">'+(isChord?'':(index+1)+' ')+names[index]+'</text>';
     }
   }
-  $('neck').innerHTML='<svg role="img" aria-label="Manche de guitare, cordes du Mi grave au Mi aigu, de la corde à vide à la case 12" viewBox="0 0 320 500" fill="#f5f3e9" text-anchor="middle">'+drawing+'</svg>';
-  $('positions').textContent=pickedNote===null?'':names[pickedNote]+' · '+positions.join(' · ');
+  $('neck').innerHTML='<svg role="img" aria-label="Manche de guitare, cordes du Mi grave au Mi aigu, de la corde à vide à la case '+lastFret+'" viewBox="0 0 320 '+(neckBottom+14)+'" fill="#f5f3e9" text-anchor="middle">'+drawing+'</svg>';
+  $('positions').textContent=isChord && pickedNote!==null?names[pickedNote]+' · '+positions.join(' · '):'';
 }
 for(const id of ['root','quality']) $(id).onchange=()=>{variant=0;pickedNote=null;renderChord();renderNotes();};
 for(const id of ['scale-root','note-mode']) $(id).onchange=()=>{pickedNote=null;renderNotes();};
-const songs=[
- ['Au clair de la lune','Do majeur',[['Phrase 1',[0,0,7,0]],['Phrase 2',[0,0,7,0]],['Phrase 3',[7,0,7,7]],['Phrase 4',[0,0,7,0]]]],
- ['Frère Jacques','Do majeur',[['Phrase 1',[0,0]],['Phrase 2',[0,0]],['Phrase 3',[0,0]],['Phrase 4',[7,0]]]],
- ['Ode à la joie','Sol majeur',[['Phrase 1',[7,2,7,2]],['Phrase 2',[7,2,7,7]]]],
- ['Amazing Grace','Sol majeur',[['Phrase 1',[7,0,7,7]],['Phrase 2',[7,7,2,2]],['Phrase 3',[7,0,7,7]],['Phrase 4',[7,2,7,7]]]]
+const songs = [
+ {
+  "title": "60 Years On",
+  "artist": "Elton John",
+  "capo": 2,
+  "parts": [
+   [
+    "Intro",
+    [
+     "Am G/Am D/Am C/Am Am x4"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "Am G F Am",
+     "Am F Dm E",
+     "Am G F Am",
+     "F Dm E Am G"
+    ]
+   ],
+   [
+    "Pont",
+    [
+     "D C Am"
+    ]
+   ],
+   [
+    "Couplet 2",
+    [
+     "Am G F Am",
+     "F Dm E",
+     "Am G F Am",
+     "F Dm E Am"
+    ]
+   ],
+   [
+    "Couplet 3 / Fin",
+    [
+     "Am G F Am | F Dm E | Am G F Am | F Dm E Esus4 Am"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Can You Feel the Love Tonight",
+  "artist": "Elton John",
+  "capo": 3,
+  "parts": [
+   [
+    "Intro",
+    [
+     "G D/F# C/E G/D | C G/B D/F# G | Am7 G/B"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "C G/B",
+     "C G/B",
+     "C G/B",
+     "Am7 D",
+     "C G/B",
+     "C G/B",
+     "C Em",
+     "F D"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "G D/F# Em C | G C A/C# D",
+     "C G/B Em G/D C | Am G C A/C# D",
+     "G D/F# Em C | G C A/C# D",
+     "C G/B Em G/D C | Am G C/D C/G G"
+    ]
+   ],
+   [
+    "Couplet 2 / Outro",
+    [
+     "C G/B Em G/D C | Am G C/D C/G G"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Don’t Let the Sun Go Down on Me",
+  "artist": "Elton John",
+  "capo": 0,
+  "parts": [
+   [
+    "Intro",
+    [
+     "C C/Bb F/A C/G | F"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "G C/G G7/B G7/D | F/C C",
+     "F Bb/F | G C/G G",
+     "G C/G G7/B G7/D | F/C C",
+     "F Bb/F | G C/G G",
+     "G C/G G7/B G7/D | F/C C",
+     "F Bb/F | G",
+     "G C/G G7/B G7/D | F/C C",
+     "F C/G G F/G"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "C C/Bb | Am7 D7/F#",
+     "C/G F/G G7 C C/Bb | F/A Dm C/E F C/G F/G C"
+    ]
+   ],
+   [
+    "Couplet 2 / Refrain",
+    [
+     "G C/G G7/B G7/D | F/C C | F Bb/F | G C/G G"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Hotel California",
+  "artist": "Eagles",
+  "capo": 2,
+  "parts": [
+   [
+    "Grille principale",
+    [
+     "Am E7 G D F C Dm E7"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "Am E7",
+     "G D",
+     "F C",
+     "Dm E7",
+     "Am E7",
+     "G D",
+     "F C",
+     "Dm E7"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "F C | E7 Am | F C | Dm E7"
+    ]
+   ],
+   [
+    "Couplets / Solo",
+    [
+     "Am E7 G D F C Dm E7"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "I Want Love",
+  "artist": "Elton John",
+  "capo": 0,
+  "parts": [
+   [
+    "Intro",
+    [
+     "A F#m C#m C D"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "A F#m E | C#m F#m D | C#7 F#m F#m/E | Bsus4 B D/E Esus4 E",
+     "A F#m E | C#m F#m D | C#7 F#m F#m/E | Bsus4 B D/E Esus4 E"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "A G/A | D/A F/A | A/C# F#/B | Bm | Bm/E E C D"
+    ]
+   ],
+   [
+    "Couplet 2",
+    [
+     "A F#m E | C#m F#m D | C#7 F#m F#m/E | Bsus4 B D/E Esus4 E"
+    ]
+   ],
+   [
+    "Pont",
+    [
+     "F C F/C C | G C F/C C | Cm Bb Eb/Bb Bb | F/A D/F# E/G#"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Parla più piano",
+  "artist": "Roberto Alagna",
+  "capo": 0,
+  "parts": [
+   [
+    "Intro",
+    [
+     "C#m F#m C#m C#7 F#m F#dim7 G#7 F#dim7 C#m A G#7 C#m"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "C#m F#m C#m | C#m C#7 F#m | F#dim7 G#7 F#dim7 C#m | A G#7 C#sus4/G#"
+    ]
+   ],
+   [
+    "Couplet 2",
+    [
+     "C#m F#m C#m | C#m C#7 F#m | F#dim7 G#7 F#dim7 C#m | A G#7 C#m"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "B7/D# E/G# | D D#dim G#sus4 G7"
+    ]
+   ],
+   [
+    "Pont",
+    [
+     "C#m F#m C#m C#7 F#m | F#dim7 G#7 F#dim7 C#m | A G#7 C#sus4/G#"
+    ]
+   ],
+   [
+    "Modulation en Mi mineur",
+    [
+     "Em Am Em | Em E7 Am | Adim7 B7 Adim7 Em | C B7 Esus4/B"
+    ]
+   ],
+   [
+    "Coda",
+    [
+     "Em Am Em E7 Am | Adim7 B7 Adim7 Em | C B7 Em"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Something About the Way You Look Tonight",
+  "artist": "Elton John",
+  "capo": 4,
+  "parts": [
+   [
+    "Intro",
+    [
+     "G D/F# Em A"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "D | F#m | Bm A | G | Em | A7sus4 A7 A7sus4 A7",
+     "D | F#m | Bm A | G | Em | A7sus4 A7 A7sus4 A7"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "D | F#7 | F# Bm | B7 Em | Em | A7sus4 A7 A7sus4 A7",
+     "D | F#7 | F# Bm A G | G D/F# Em A | D C G/B Am G D A"
+    ]
+   ],
+   [
+    "Couplet 2 / Refrain / Final",
+    [
+     "F G D x7 | F G D"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Sorry Seems to Be the Hardest Word",
+  "artist": "Elton John",
+  "capo": 0,
+  "parts": [
+   [
+    "Intro",
+    [
+     "Gm7 Gm(maj7) Gm6 Gm | Gm Cm7 Cm7 Cm7 Gm Adim Adim D7 D7"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "Gm | F | F Bb Adim Cdim | Gm | Cm | F Bb Adim Cdim"
+    ]
+   ],
+   [
+    "Couplet 2",
+    [
+     "Gm | F | F Bb Adim Cdim | Gm | Cm | F Bb F/A"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "Eb D | Gm Cm | Eb D Gm Adim D7",
+     "Eb D | Gm | Eb Eb Bb/D | Cm D Gm"
+    ]
+   ],
+   [
+    "Instrumental / Fin",
+    [
+     "Gm F | F Bb Adim Cdim | Gm Cm | Cm D | Gm Cm/Eb | Cm D Gm7 Gm(maj7) Gm6 Gm"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Your Song",
+  "artist": "Elton John",
+  "capo": 1,
+  "parts": [
+   [
+    "Intro",
+    [
+     "D G/D A/D G/D"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "D Gmaj7 A/C# F#m | Bm Bm/A Bm/G# Gmaj7",
+     "D A F# Bm | D Em7 G A",
+     "D Gmaj7 A/C# F#m | Bm Bm/A Bm/G# G",
+     "D A F# Bm | D Em7 G D"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "A/C# Bm Em7 Gmaj7 | A/C# Bm Em G",
+     "Bm Bm/A | Bm/G# G6 | D/F# Em G A"
+    ]
+   ],
+   [
+    "Interlude",
+    [
+     "D G/D A/D G/D"
+    ]
+   ],
+   [
+    "Couplet 2 / Dernier refrain",
+    [
+     "D/F# Em G D | G/D A/D G/D D"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Un Giorno Migliore",
+  "artist": "Lùnapop",
+  "capo": 4,
+  "parts": [
+   [
+    "Couplet",
+    [
+     "G Bm/F# Em D",
+     "C",
+     "C/B Am D G",
+     "Bm/F# Em D",
+     "C C/B",
+     "Am D"
+    ]
+   ],
+   [
+    "Modulation",
+    [
+     "A C#m A",
+     "C#m",
+     "A",
+     "C#m D E",
+     "A",
+     "C#m D E",
+     "A"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "50 Special",
+  "artist": "Lùnapop",
+  "capo": 0,
+  "parts": [
+   [
+    "Intro",
+    [
+     "G C Em D C G D"
+    ]
+   ],
+   [
+    "Couplet 1",
+    [
+     "G C",
+     "Am G",
+     "G C",
+     "Am G"
+    ]
+   ],
+   [
+    "Pont",
+    [
+     "Am D",
+     "Am D"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "G C Em D",
+     "C G D",
+     "G C Em D",
+     "C G D"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Qualcosa di Grande",
+  "artist": "Lùnapop",
+  "capo": 0,
+  "parts": [
+   [
+    "Couplet",
+    [
+     "F G",
+     "Am Em",
+     "F G Am",
+     "F G",
+     "Am Em",
+     "F",
+     "E",
+     "F G",
+     "Am Em",
+     "F",
+     "E"
+    ]
+   ],
+   [
+    "Refrain",
+    [
+     "F G Am",
+     "Em F",
+     "E",
+     "F G Am",
+     "Em",
+     "E Am"
+    ]
+   ]
+  ]
+ }
 ];
-songs.forEach(([name],index)=>$('songs-select').add(new Option(name,index)));
+const starterSongs = [
+  ['Au clair de la lune','C C G C | C C G C | G C G G | C C G C'],
+  ['Frère Jacques','C C | C C | C C | G C'],
+  ['Ode à la joie','G D G D | G D G G'],
+  ['Amazing Grace','G C G G | G G D D | G C G G | G D G G']
+];
+for (const [title,row] of starterSongs) songs.push({title,artist:'Traditionnel',capo:0,parts:[['Accompagnement',[row]]]});
+const chordRoots={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const chordTypes={'':'major',m:'minor','7':'seven',maj7:'maj7',m7:'min7',m6:'min6','6':'six',sus4:'sus4',dim:'dim',dim7:'dim7','m(maj7)':'minMaj7','7sus4':'sevenSus4'};
+function parseSymbol(symbol){
+  const [,letter,accidental,suffix,bass]=symbol.match(/^([A-G])([#b]?)([^/]*)(?:\/(.+))?$/) || [];
+  if(!letter||!(suffix in chordTypes))return null;
+  return {root:mod(chordRoots[letter]+(accidental==='#'?1:accidental==='b'?-1:0)),quality:chordTypes[suffix],bass};
+}
+songs.forEach(({title,artist},index)=>$('songs-select').add(new Option(title+' · '+artist,index)));
 function renderSong(){
-  const [name,key,parts]=songs[Number($('songs-select').value)];
+  const {title,artist,capo,parts}=songs[Number($('songs-select').value)];
   const pane=$('song');
-  pane.innerHTML='<h2>'+name+'</h2><p class="muted">'+key+' · Accompagnement simplifié. Touche un accord pour ouvrir son doigté.</p>';
-  for(const [label,chords] of parts){
+  pane.innerHTML='<h2>'+title+'</h2><p class="muted">'+artist+' · Accordage standard · '+(capo?'Capo '+capo:'Sans capo')+'</p><p class="muted">Touche un accord pour voir son doigté. Après la barre oblique, la note indiquée est la basse.</p>';
+  for(const [label,rows] of parts){
     const part=document.createElement('div');
     part.className='song-section';
-    part.innerHTML='<p>'+label+'</p><div class="row"></div>';
-    for(const root of chords){
-      const button=document.createElement('button');
-      button.textContent=roots[root];
-      button.onclick=()=>{$('root').value=root;$('quality').value='major';$('root').onchange();show('chords');};
-      part.lastChild.append(button);
+    const heading=document.createElement('p');
+    heading.textContent=label;
+    part.append(heading);
+    for(const row of rows){
+      const line=document.createElement('div');
+      line.className='row';
+      for(const token of row.split(' ')){
+        const chord=parseSymbol(token);
+        const item=document.createElement(chord?'button':'span');
+        item.textContent=token;
+        if(chord)item.onclick=()=>{
+          $('root').value=chord.root;
+          $('quality').value=chord.quality;
+          $('root').onchange();
+          if(chord.bass){
+            const hint=document.createElement('p');
+            hint.className='reading';
+            hint.textContent=token+' · Basse '+chord.bass.replace(/m$/,'')+'. Le dessin montre l’accord de base.';
+            $('chart').prepend(hint);
+          }
+          show('chords');
+        };
+        line.append(item);
+      }
+      part.append(line);
     }
     pane.append(part);
   }
