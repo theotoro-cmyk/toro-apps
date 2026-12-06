@@ -1,7 +1,7 @@
-const cacheName = 'straight-ballin-static-v1';
+const cacheName = 'straight-ballin-static-v2';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([
-    './index.html', './style.css', './app.js', './domain.js', './config.js'
+    './index.html', './style.css', './app.js', './domain.js', './config.js', './club-logo.jpg', './icon-192.png', './icon-512.png', './manifest.webmanifest'
   ])));
 });
 self.addEventListener('activate', event => {
@@ -14,7 +14,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (event.request.mode === 'navigate' && url.pathname.startsWith(new URL(self.registration.scope).pathname)) {
     event.respondWith(fetch(event.request).catch(() => caches.match('./index.html')));
-  } else if (['style.css','app.js','domain.js','config.js'].some(asset => url.href === new URL(asset, self.registration.scope).href)) {
+  } else if (['style.css','app.js','domain.js','config.js','club-logo.jpg','icon-192.png','icon-512.png','manifest.webmanifest'].some(asset => url.href === new URL(asset, self.registration.scope).href)) {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
   }
 });

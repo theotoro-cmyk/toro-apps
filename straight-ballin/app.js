@@ -18,7 +18,6 @@ let selectedAdminSlot = '';
 let player = load('ballin-player');
 let admin = null;
 let viewVersion = 0;
-let logoAvailable = false;
 let notice = '';
 let requestInProgress = false;
 
@@ -105,7 +104,7 @@ function calendar({sessions,counts,mine,fresh}) {
       return `<div class="slot"><strong>${esc(dateLabel(date))}</strong><p class="muted">Réservation à confirmer${holidayFor(date)?' · '+esc(holidayFor(date)):''}</p></div>`;
     }).join('')}</section>`;
   };
-  return `<h1>Calendrier</h1><p>Créneau habituel le dimanche, 10h30–12h30. Les réservations de Mies déterminent les dates jouables.</p>
+  return `<section class="section-banner"><h1>Calendrier</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--calendar" aria-hidden="true"><i></i><b></b></span></div></section><p>Créneau habituel le dimanche, 10h30–12h30. Les réservations de Mies déterminent les dates jouables.</p>
     <div class="toolbar"><button data-calendar="prev" aria-label="Période précédente">Préc.</button>
     <strong>${annual?'':months[month]+' '}${year}</strong><button data-calendar="next" aria-label="Période suivante">Suiv.</button>
     <button data-calendar="mode">Vue ${annual?'mensuelle':'annuelle'}</button></div>
@@ -124,14 +123,14 @@ function finances({sessions,fresh}) {
           <div><dt>Fermetures enregistrées</dt><dd>${planned.closures}</dd></div></dl>`
         : '<p>Coût réel indisponible.</p>'}</section>`;
   };
-  return `<h1>Paiements</h1><section class="card"><h2>Coordonnées</h2>
+  return `<section class="section-banner"><h1>Paiements</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--wallet" aria-hidden="true"><i></i><b></b></span></div></section><section class="card"><h2>Coordonnées</h2>
     <p>Coordonnées bancaires et TWINT en attente de diffusion.</p></section><h2>Location de la salle · ${year}</h2>
     <p>Tarif standard de 15 CHF par heure. Une session de deux heures coûte 30 CHF. Compter 90 CHF pour trois sessions et 270 CHF pour neuf sessions.</p>
     <div class="toolbar"><button data-calendar="year-prev">Année précédente</button><button data-calendar="year-next">Année suivante</button></div>
     <div class="grid">${[1,2,3,4].map(quarter).join('')}</div>`;
 }
 function venue({details}) {
-  return `<h1>La salle</h1><section class="card"><h2>Salle de gymnastique Au Sorbier</h2><p>Route de Veytay 16, 1295 Mies</p>
+  return `<section class="section-banner"><h1>Le terrain</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--court" aria-hidden="true"><i></i><b></b></span></div></section><section class="card"><h2>Salle de gymnastique Au Sorbier</h2><p>Route de Veytay 16, 1295 Mies</p>
     <p><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Route+de+Veytay+16%2C+1295+Mies">Itinéraire Google Maps</a></p>
     <p><a href="https://www.mies.ch/N2436/enfance-et-jeunesse.html">Adresse publiée par la commune</a></p>
     <p>${details.practical?esc(details.practical).replaceAll('\n','<br>'):'Accès à la salle et stationnement à confirmer.'}</p></section>
@@ -141,7 +140,7 @@ function venue({details}) {
 }
 function home({sessions,counts,mine,announcements,fresh}) {
   const next = sessions.find(row=>row.day+' '+row.ends.slice(0,5)>localNow());
-  return `<section class="hero">${logoAvailable?'<img src="logo.png" alt="Logo Straight Ballin">':''}<p>Basket à Mies</p><h1>Prochaine session</h1>
+  return `<section class="hero"><img class="hero-logo" src="club-logo.jpg" alt="Emblème Straight Ballin" width="384" height="384"><p>Basket à Mies</p><h1>Prochaine session</h1>
     ${next?sessionLine(next,counts,mine):'<p>'+(fresh?'Aucune session confirmée à venir.':'Les réservations ne sont pas disponibles.')+'</p>'}
     <p><a href="#calendrier">Consulter le calendrier</a></p></section>
     <section class="card"><h2>Annonces</h2>${fresh?(announcements.map(row=>'<p>'+esc(row.body)+'</p>').join('')||'<p>Aucune annonce publiée.</p>'):'<p>Annonces indisponibles.</p>'}</section>`;
@@ -359,9 +358,6 @@ app.addEventListener('click',event=>{
     },{reload:false});
   }
 });
-const logo = new Image();
-logo.onload=()=>{ logoAvailable=true; if (!location.hash || location.hash==='#accueil') render({background:true}); };
-logo.src='logo.png';
 window.addEventListener('hashchange',()=>render());
 window.addEventListener('offline',()=>render());
 window.addEventListener('online',()=>render());
