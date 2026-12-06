@@ -1,5 +1,5 @@
 import {backend} from './config.js';
-import {months,holidayFor,sundayDates,dateLabel,money,quarterTotals} from './domain.js';
+import {months,holidayFor,dateLabel} from './domain.js';
 
 const app = document.querySelector('#app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g,char =>
@@ -14,6 +14,7 @@ const currentYear = Number(today().slice(0,4));
 let year = currentYear;
 let month = Number(today().slice(5,7))-1;
 let annual = false;
+let selectedDate = today();
 let selectedAdminSlot = '';
 let player = load('ballin-player');
 let admin = null;
@@ -80,10 +81,10 @@ async function dataFor(page) {
   const sessionQuery = page==='accueil'
     ? '?day=gte.'+today()+'&status=eq.confirmed&order=day,starts&limit=24'
     : '?day=gte.'+year+'-01-01&day=lt.'+next+'-01-01&order=day,starts&limit=400';
-  const needsSessions = ['accueil','calendrier','paiements','admin'].includes(page);
+  const needsSessions = ['accueil','calendrier','admin'].includes(page);
   const [sessions,details,announcements] = await Promise.all([
     needsSessions?api(table('sessions',sessionQuery)):[],
-    ['salle','paiements','admin'].includes(page)?api(table('details','?id=eq.true')):[],
+    ['salle','admin'].includes(page)?api(table('details','?id=eq.true')):[],
     ['accueil','admin'].includes(page)?api(table('announcements','?order=created_at.desc&limit=30')):[]
   ]);
   const active = ['accueil','calendrier'].includes(page) ? sessions.filter(row=>row.status==='confirmed') : [];
@@ -95,39 +96,54 @@ async function dataFor(page) {
   return {sessions,counts:new Map(counts.map(row=>[row.session_id,row.total])),mine,details:details[0]||{},announcements,fresh:true};
 }
 function calendar({sessions,counts,mine,fresh}) {
-  const monthContent = (label,index) => {
-    const rows = sessions.filter(row=>Number(row.day.slice(5,7))===index+1);
-    const dates = [...new Set([...sundayDates(year,index), ...rows.map(row=>row.day)])].sort();
-    return `<section class="card"><h2>${label}</h2>${dates.map(date=>{
-      const matching = rows.filter(row=>row.day===date);
-      if (matching.length) return matching.map(row=>sessionLine(row,counts,mine,!annual)).join('');
-      return `<div class="slot"><strong>${esc(dateLabel(date))}</strong><p class="muted">Réservation à confirmer${holidayFor(date)?' · '+esc(holidayFor(date)):''}</p></div>`;
-    }).join('')}</section>`;
+  const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+  const byDate=new Map();
+  for (const row of sessions) {
+    if (!byDate.has(row.day)) byDate.set(row.day,[]);
+    byDate.get(row.day).push(row);
+  }
+  const timestamp=today();
+  const monthGrid=(index)=>{
+    const first=new Date(Date.UTC(year,index,1));
+    const offset=(first.getUTCDay()+6)%7;
+    const length=new Date(Date.UTC(year,index+1,0)).getUTCDate();
+    const blanks='<span class="calendar-blank" aria-hidden="true"></span>';
+    const days=Array.from({length},(_,i)=>{
+      const date=new Date(Date.UTC(year,index,i+1)).toISOString().slice(0,10);
+      const rows=byDate.get(date)||[];
+      const holiday=holidayFor(date);
+      const status=rows.some(row=>row.status==='confirmed') ? 'confirmed'
+        : rows.length ? 'closed' : (offset+i)%7===6 ? 'pending' : '';
+      const info=status==='confirmed'?'Basket confirmé':status==='closed'?'Séance fermée, annulée ou sans basket':status==='pending'?'Réservation à confirmer':'';
+      const label=[dateLabel(date),info,holiday].filter(Boolean).join(' · ');
+      return '<button type="button" class="calendar-day" data-day="'+date+'" data-status="'+status+
+        '" aria-label="'+esc(label)+'" aria-pressed="'+(date===selectedDate)+'"'+
+        (date===timestamp?' aria-current="date"':'')+'>'+ (i+1)+'</button>';
+    }).join('');
+    return '<section class="calendar-month" aria-label="'+months[index]+' '+year+'">'+
+      (annual?'<h2>'+months[index]+'</h2>':'')+
+      '<div class="calendar-grid">'+weekdays.map(day=>'<span class="calendar-weekday">'+day+'</span>').join('')+
+      blanks.repeat(offset)+days+blanks.repeat((7-(offset+length)%7)%7)+'</div></section>';
   };
-  return `<section class="section-banner"><h1>Calendrier</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--calendar" aria-hidden="true"><i></i><b></b></span></div></section><p>Créneau habituel le dimanche, 10h30–12h30. Les réservations de Mies déterminent les dates jouables.</p>
-    <div class="toolbar"><button data-calendar="prev" aria-label="Période précédente">Préc.</button>
-    <strong>${annual?'':months[month]+' '}${year}</strong><button data-calendar="next" aria-label="Période suivante">Suiv.</button>
-    <button data-calendar="mode">Vue ${annual?'mensuelle':'annuelle'}</button></div>
-    ${[2026,2027].includes(year)?'<p class="muted"><a href="https://www.vd.ch/formation/jours-feries-et-vacances-scolaires/jours-feries-et-vacances-scolaires-'+year+'">Vacances scolaires vaudoises · '+year+'</a></p>':''}
-    ${fresh?'':'<p class="notice">Données de réservation indisponibles.</p>'}
-    <div class="grid">${annual?months.map(monthContent).join(''):monthContent(months[month],month)}</div>`;
+  const rows=byDate.get(selectedDate)||[];
+  const sunday=new Date(selectedDate+'T12:00:00Z').getUTCDay()===0;
+  const holiday=holidayFor(selectedDate);
+  const detail=rows.length ? rows.map(row=>sessionLine(row,counts,mine)).join('')
+    : '<h2>'+esc(dateLabel(selectedDate))+'</h2>'+(holiday?'<p>'+esc(holiday)+'</p>':'')+
+      '<p>'+(fresh?(sunday?'Réservation à confirmer.':'Aucune session prévue.'):'Réservations indisponibles.')+'</p>';
+  return '<section class="section-banner"><h1>Calendrier</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--calendar"><i></i><b></b></span></div></section>'+
+    '<div class="card calendar-card"><div class="calendar-toolbar">'+
+    '<button data-calendar="prev" aria-label="Période précédente">‹</button><h2>'+(annual?'':months[month]+' ')+year+'</h2>'+
+    '<button data-calendar="next" aria-label="Période suivante">›</button></div>'+
+    '<button class="calendar-mode" data-calendar="mode">Vue '+(annual?'mensuelle':'annuelle')+'</button>'+
+    '<div class="'+(annual?'calendar-year':'')+'">'+(annual?months.map((_,index)=>monthGrid(index)).join(''):monthGrid(month))+'</div>'+
+    '<ul class="calendar-legend"><li data-status="confirmed">Basket confirmé</li><li data-status="pending">À confirmer</li><li data-status="closed">Sans basket</li></ul></div>'+
+    (annual?'':'<section class="card calendar-detail" aria-label="Détails de la date sélectionnée">'+detail+'</section>');
 }
-function finances({sessions,fresh}) {
-  const quarter = index => {
-    const planned = quarterTotals(sessions,year,index,'forecast');
-    const final = quarterTotals(sessions,year,index,'final');
-    const item = (heading,row) => `<div><dt>${heading}</dt><dd>${row.sessions} session(s) · ${Math.floor(row.minutes/60)} h ${row.minutes%60?row.minutes%60+' min':''} · ${money(row.cents)}</dd></div>`;
-    return `<section class="card"><h2>T${index} · ${months[index*3-3]}–${months[index*3-1]}</h2>
-      ${fresh && sessions.some(row=>Math.ceil(Number(row.day.slice(5,7))/3)===index)
-        ? `<dl>${item('Prévisions à facturer',planned)}${item('Coûts définitifs',final)}
-          <div><dt>Fermetures enregistrées</dt><dd>${planned.closures}</dd></div></dl>`
-        : '<p>Coût réel indisponible.</p>'}</section>`;
-  };
-  return `<section class="section-banner"><h1>Paiements</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--wallet" aria-hidden="true"><i></i><b></b></span></div></section><section class="card"><h2>Coordonnées</h2>
-    <p>Coordonnées bancaires et TWINT en attente de diffusion.</p></section><h2>Location de la salle · ${year}</h2>
-    <p>Tarif standard de 15 CHF par heure. Une session de deux heures coûte 30 CHF. Compter 90 CHF pour trois sessions et 270 CHF pour neuf sessions.</p>
-    <div class="toolbar"><button data-calendar="year-prev">Année précédente</button><button data-calendar="year-next">Année suivante</button></div>
-    <div class="grid">${[1,2,3,4].map(quarter).join('')}</div>`;
+function finances() {
+  return '<section class="section-banner"><h1>Paiements</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--wallet"><i></i><b></b></span></div></section>'+
+    '<section class="card"><h2>Jouer une session</h2><p class="session-price">5 CHF <span>pour 2 heures de basket</span></p><p>Coordonnées de paiement à venir.</p></section>'+
+    '<section class="card" id="soutien"><h2>Soutenir Straight Ballin</h2><p>Communes, entreprises et particuliers peuvent contribuer aux frais de l’association avec un don du montant de leur choix.</p><p>Les modalités pour faire un don seront indiquées ici dès qu’elles seront disponibles.</p></section>';
 }
 function venue({details}) {
   return `<section class="section-banner"><h1>Le terrain</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--court" aria-hidden="true"><i></i><b></b></span></div></section><section class="card"><h2>Salle de gymnastique Au Sorbier</h2><p>Route de Veytay 16, 1295 Mies</p>
@@ -142,7 +158,7 @@ function home({sessions,counts,mine,announcements,fresh}) {
   const next = sessions.find(row=>row.day+' '+row.ends.slice(0,5)>localNow());
   return `<section class="hero"><img class="hero-logo" src="club-logo.jpg" alt="Emblème Straight Ballin" width="384" height="384"><p>Basket à Mies</p><h1>Prochaine session</h1>
     ${next?sessionLine(next,counts,mine):'<p>'+(fresh?'Aucune session confirmée à venir.':'Les réservations ne sont pas disponibles.')+'</p>'}
-    <p><a href="#calendrier">Consulter le calendrier</a></p></section>
+    <p><a href="#calendrier">Consulter le calendrier</a> · <a href="#paiements">5 CHF la session de 2 h</a></p></section>
     <section class="card"><h2>Annonces</h2>${fresh?(announcements.map(row=>'<p>'+esc(row.body)+'</p>').join('')||'<p>Aucune annonce publiée.</p>'):'<p>Annonces indisponibles.</p>'}</section>`;
 }
 async function administration(data) {
@@ -303,9 +319,14 @@ app.addEventListener('change',event=>{
 app.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if (!button) return;
-  const {calendar,archive,player:owner,announcement,pdf}=button.dataset;
+  const {day,calendar,archive,player:owner,announcement,pdf}=button.dataset;
   const token=admin?.access_token;
-  if (calendar) {
+  if (day) {
+    selectedDate=day;
+    month=Number(day.slice(5,7))-1;
+    annual=false;
+    render({background:true}).then(()=>app.querySelector('[data-day="'+day+'"]')?.focus({preventScroll:true}));
+  } else if (calendar) {
     if (calendar==='mode') annual=!annual;
     else if (annual || calendar.startsWith('year')) year+=calendar.endsWith('prev')?-1:1;
     else {
@@ -314,8 +335,10 @@ app.addEventListener('click',event=>{
       month=moved.getUTCMonth();
     }
     year=Math.max(2020,Math.min(2099,year));
+    const prefix=year+'-'+String(month+1).padStart(2,'0');
+    if (!selectedDate.startsWith(prefix)) selectedDate=today().startsWith(prefix)?today():prefix+'-01';
     selectedAdminSlot='';
-    render();
+    render({background:true}).then(()=>app.querySelector('[data-calendar="'+calendar+'"]')?.focus({preventScroll:true}));
   } else if (archive && confirm('Archiver cette session et fermer les inscriptions ?')) {
     action(async()=>{
       await api(table('sessions','?id=eq.'+archive),{method:'PATCH',body:{status:'archived',billable:false},token});
