@@ -1,5 +1,5 @@
 import {backend} from './config.js';
-import {months,holidayFor,dateLabel} from './domain.js';
+import {months,holidayFor,dateLabel,seasonStart,sundaySchedule} from './domain.js';
 
 const app = document.querySelector('#app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g,char =>
@@ -10,11 +10,11 @@ const localNow = () => new Intl.DateTimeFormat('sv-SE',{
 const today = () => localNow().slice(0,10);
 const hours = row => esc(row.starts.slice(0,5)+'–'+row.ends.slice(0,5));
 const labels = {confirmed:'Basket confirmé',closed:'Salle fermée',no_basket:'Sans basket',cancelled:'Session annulée'};
-const currentYear = Number(today().slice(0,4));
-let year = currentYear;
-let month = Number(today().slice(5,7))-1;
+const initialDate = today()<seasonStart ? seasonStart : today();
+let year = Number(initialDate.slice(0,4));
+let month = Number(initialDate.slice(5,7))-1;
 let annual = false;
-let selectedDate = today();
+let selectedDate = initialDate;
 let selectedAdminSlot = '';
 let player = load('ballin-player');
 let admin = null;
@@ -65,10 +65,10 @@ function sessionForm(row,mine) {
       <label>Nom<input name="family" autocomplete="family-name" required maxlength="50" value="${esc(name.family)}"></label>
       <p class="muted">Tes nom et prénom sont visibles uniquement par l’administration. Ton appareil permet d’annuler ta participation.</p><button>Confirmer mon inscription</button></form></details>`;
 }
-function sessionLine(row,counts,mine,forms=true) {
+function sessionLine(row,counts,mine,forms=true,showTime=true) {
   return `<article class="slot"><strong>${esc(dateLabel(row.day))}</strong>
     <p class="${row.status==='confirmed'?'status':''}">${labels[row.status]}
-    ${row.exceptional?' · Exceptionnelle':''}${row.status==='confirmed'?' · '+hours(row):''}</p>
+    ${row.exceptional?' · Exceptionnelle':''}${row.status==='confirmed'&&showTime?' · '+hours(row):''}</p>
     ${holidayFor(row.day)?'<p class="muted">'+esc(holidayFor(row.day))+'</p>':''}
     ${row.note?'<p>'+esc(row.note)+'</p>':''}
     ${row.status==='confirmed'?'<p>'+esc(counts.get(row.id)||0)+' participant(s)</p>':''}
@@ -95,50 +95,54 @@ async function dataFor(page) {
   ]);
   return {sessions,counts:new Map(counts.map(row=>[row.session_id,row.total])),mine,details:details[0]||{},announcements,fresh:true};
 }
-function calendar({sessions,counts,mine,fresh}) {
+function calendar({sessions,counts,mine}) {
   const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
-  const byDate=new Map();
-  for (const row of sessions) {
-    if (!byDate.has(row.day)) byDate.set(row.day,[]);
-    byDate.get(row.day).push(row);
-  }
+  const statusText={
+    confirmed:'Basket confirmé', planned:'Basket prévu', choice:'Dimanche à choisir',
+    holiday:'Vacances vaudoises', closed:'Sans basket', pending:'Planning à confirmer'
+  };
+  const schedules=months.map((_,index)=>sundaySchedule(year,index,sessions));
   const timestamp=today();
   const monthGrid=(index)=>{
-    const first=new Date(Date.UTC(year,index,1));
-    const offset=(first.getUTCDay()+6)%7;
+    const {dateStatuses,toChoose}=schedules[index];
+    const offset=(new Date(Date.UTC(year,index,1)).getUTCDay()+6)%7;
     const length=new Date(Date.UTC(year,index+1,0)).getUTCDate();
     const blanks='<span class="calendar-blank" aria-hidden="true"></span>';
     const days=Array.from({length},(_,i)=>{
       const date=new Date(Date.UTC(year,index,i+1)).toISOString().slice(0,10);
-      const rows=byDate.get(date)||[];
-      const holiday=holidayFor(date);
-      const status=rows.some(row=>row.status==='confirmed') ? 'confirmed'
-        : rows.length ? 'closed' : (offset+i)%7===6 ? 'pending' : '';
-      const info=status==='confirmed'?'Basket confirmé':status==='closed'?'Séance fermée, annulée ou sans basket':status==='pending'?'Réservation à confirmer':'';
-      const label=[dateLabel(date),info,holiday].filter(Boolean).join(' · ');
+      const status=dateStatuses.get(date);
+      if (!status) {
+        const holiday=holidayFor(date);
+        return '<span class="calendar-inactive"'+(holiday?' title="'+esc(holiday)+'"':'')+'>'+(i+1)+'</span>';
+      }
+      const label=[dateLabel(date),statusText[status],holidayFor(date)].filter(Boolean).join(' · ');
       return '<button type="button" class="calendar-day" data-day="'+date+'" data-status="'+status+
         '" aria-label="'+esc(label)+'" aria-pressed="'+(date===selectedDate)+'"'+
-        (date===timestamp?' aria-current="date"':'')+'>'+ (i+1)+'</button>';
+        (date===timestamp?' aria-current="date"':'')+'>'+(i+1)+'</button>';
     }).join('');
+    const choiceNotice=toChoose
+      ? '<p class="calendar-choice">Dimanches à choisir · '+toChoose+' créneau'+(toChoose>1?'x':'')+' à fixer.</p>' : '';
     return '<section class="calendar-month" aria-label="'+months[index]+' '+year+'">'+
       (annual?'<h2>'+months[index]+'</h2>':'')+
       '<div class="calendar-grid">'+weekdays.map(day=>'<span class="calendar-weekday">'+day+'</span>').join('')+
-      blanks.repeat(offset)+days+blanks.repeat((7-(offset+length)%7)%7)+'</div></section>';
+      blanks.repeat(offset)+days+blanks.repeat((7-(offset+length)%7)%7)+'</div>'+choiceNotice+'</section>';
   };
-  const rows=byDate.get(selectedDate)||[];
-  const sunday=new Date(selectedDate+'T12:00:00Z').getUTCDay()===0;
+  const status=schedules[month].dateStatuses.get(selectedDate);
   const holiday=holidayFor(selectedDate);
-  const detail=rows.length ? rows.map(row=>sessionLine(row,counts,mine)).join('')
-    : '<h2>'+esc(dateLabel(selectedDate))+'</h2>'+(holiday?'<p>'+esc(holiday)+'</p>':'')+
-      '<p>'+(fresh?(sunday?'Réservation à confirmer.':'Aucune session prévue.'):'Réservations indisponibles.')+'</p>';
+  const confirmed=sessions.filter(row=>row.day===selectedDate && row.status==='confirmed');
+  const detail=status==='confirmed' ? confirmed.map(row=>sessionLine(row,counts,mine,true,false)).join('')
+    : '<h2>'+esc(dateLabel(selectedDate))+'</h2><p>'+esc(statusText[status]||'Sans basket')+
+      (holiday?' · '+esc(holiday):'')+'</p>';
+  const selected=annual || !status ? '' : '<section class="card calendar-detail" aria-label="Détails de la date sélectionnée">'+detail+'</section>';
   return '<section class="section-banner"><h1>Calendrier</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--calendar"><i></i><b></b></span></div></section>'+
     '<div class="card calendar-card"><div class="calendar-toolbar">'+
     '<button data-calendar="prev" aria-label="Période précédente">‹</button><h2>'+(annual?'':months[month]+' ')+year+'</h2>'+
     '<button data-calendar="next" aria-label="Période suivante">›</button></div>'+
     '<button class="calendar-mode" data-calendar="mode">Vue '+(annual?'mensuelle':'annuelle')+'</button>'+
     '<div class="'+(annual?'calendar-year':'')+'">'+(annual?months.map((_,index)=>monthGrid(index)).join(''):monthGrid(month))+'</div>'+
-    '<ul class="calendar-legend"><li data-status="confirmed">Basket confirmé</li><li data-status="pending">À confirmer</li><li data-status="closed">Sans basket</li></ul></div>'+
-    (annual?'':'<section class="card calendar-detail" aria-label="Détails de la date sélectionnée">'+detail+'</section>');
+    '<ul class="calendar-legend">'+['planned','confirmed','choice','holiday','closed'].map(key=>
+      '<li data-status="'+key+'">'+statusText[key]+'</li>').join('')+'</ul>'+
+    '<p><a href="https://www.vd.ch/formation/jours-feries-et-vacances-scolaires/jours-feries-et-vacances-scolaires-2027">Calendrier scolaire vaudois 2027</a></p></div>'+selected;
 }
 function finances() {
   return '<section class="section-banner"><h1>Paiements</h1><div class="section-art" aria-hidden="true"><span class="sport-icon sport-icon--wallet"><i></i><b></b></span></div></section>'+
@@ -150,9 +154,49 @@ function venue({details}) {
     <p><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Route+de+Veytay+16%2C+1295+Mies">Itinéraire Google Maps</a></p>
     <p><a href="https://www.mies.ch/N2436/enfance-et-jeunesse.html">Adresse publiée par la commune</a></p>
     <p>${details.practical?esc(details.practical).replaceAll('\n','<br>'):'Accès à la salle et stationnement à confirmer.'}</p></section>
-    <section class="card"><h2>Règlement</h2><p>Le PDF officiel fait foi.</p>
-    ${details.pdf_path?'<button data-pdf="'+esc(details.pdf_path)+'">Lire le règlement PDF</button>':'<p>Document officiel en attente.</p>'}
-    ${details.summary_approved?'<h3>Résumé validé</h3><p>'+esc(details.summary).replaceAll('\n','<br>')+'</p>':''}</section>`;
+    <section class="card"><h2>Règles de la salle Au Sorbier</h2>
+    <h3>Avant d’entrer</h3>
+    <ul><li>Chaussures de salle propres à semelles claires, portées uniquement à l’intérieur. Les semelles noires sont interdites, de même que les chaussures de ville.</li>
+    <li>On attend le responsable de la séance. Personne n’entre avant lui.</li>
+    <li>On arrive à l’heure et on respecte le créneau, ni avant ni après.</li></ul>
+    <h3>Pendant la séance</h3>
+    <ul><li>Pas de nourriture ni de boissons dans la salle. Pas de fumée.</li>
+    <li>Le petit matériel de l’école est réservé à l’usage scolaire. Les tapis et les engins restent dans la salle.</li>
+    <li>Si on déplace un engin, on le soulève pour éviter de griffer le sol.</li>
+    <li>Pas de jeux qui risquent d’abîmer la salle.</li><li>Pas de chaussures dans les douches.</li>
+    <li>On suit toujours les consignes du concierge.</li></ul>
+    <h3>En cas de dégât</h3>
+    <ul><li>On prévient tout de suite le responsable de la séance, qui avertit le concierge.</li>
+    <li>Les réparations sont facturées au groupe.</li></ul>
+    <h3>À la fin</h3>
+    <ul><li>On remet en place ce qu’on a déplacé.</li><li>Tout le monde sort avant le responsable.</li>
+    <li>Le responsable éteint la lumière et ferme la salle à clé.</li></ul>
+    <p><strong>Le non-respect du règlement peut faire perdre la salle à tout le groupe.</strong></p>
+    <details class="venue-rules"><summary>Lire le règlement complet de la commune</summary>
+    <h3>Règlement d’utilisation de la salle de gymnastique Au Sorbier</h3>
+    <h4>1. Conditions générales</h4>
+    <p>La Municipalité de Mies est seule compétente pour mettre la salle de gymnastique à la disposition du public. En principe les locaux sont mis à disposition des sociétés du 1er septembre au 30 juin de 16h30 à 22h, du lundi au vendredi.</p>
+    <p>Les sociétés qui désirent utiliser ces locaux doivent adresser, chaque année, avant le 31 mai, une demande écrite à la Municipalité. Les utilisateurs de ces locaux doivent se conformer aux dispositions ci-après et suivre les instructions que peut leur donner le concierge.</p>
+    <p>Le prix de location est fixé par la Municipalité de Mies (annexe 1). Lorsque la salle est attribuée à une société ou un club sportif pour des entraînements hebdomadaires durant tout ou partie de l’année scolaire, la location est due même si un cours est annulé. La facturation est basée sur la réservation qui a été faite pour la saison et selon le calendrier scolaire vaudois.</p>
+    <p>Un dédit en cours de saison n’est en principe pas possible. Pour des cas exceptionnels, une demande écrite doit être envoyée à la Municipalité. Le prix de location reste dû jusqu’à la fin de la saison, sauf si les locaux peuvent être reloués.</p>
+    <p>En cas de location ponctuelle, un état des lieux sera effectué avant la prise et la restitution des locaux. Selon les cas, une caution pourra être exigée ; elle sera restituée après la reconnaissance des lieux.</p>
+    <p>Il appartient à l’utilisateur de prendre toutes les mesures d’organisation dictées par les circonstances et d’assumer toute responsabilité pouvant découler de l’utilisation des locaux en lieu et place de la Commune, en contractant une assurance RC.</p>
+    <h4>2. Règlement d’utilisation</h4>
+    <p><strong>2.1</strong> L’horaire doit être strictement respecté ; en particulier les salles sont libérées à 22h00 et les vestiaires à 22h15 au plus tard.</p>
+    <p><strong>2.2</strong> Les salles ne sont en principe pas mises à disposition des sociétés le samedi, le dimanche, les jours fériés et pendant les vacances scolaires vaudoises. Toute dérogation à ces dispositions fera l’objet d’une demande écrite à la Municipalité, présentée au moins 2 semaines à l’avance.</p>
+    <p><strong>2.3</strong> L’accès aux salles est réglementé. Le responsable de la société reçoit un badge contre une caution de CHF 50.- et il n’a accès à la salle qu’en fonction de l’horaire accordé. Personne ne doit entrer dans la salle avant le responsable et en sortir après lui.</p>
+    <p><strong>2.4</strong> Les agrès sont à disposition des sociétés, par contre le petit matériel est réservé à l’usage scolaire. Une armoire peut être mise à disposition des sociétés, contre une caution de CHF 50.-. Pour l’utilisation de la sono, prière de s’adresser au concierge.</p>
+    <p><strong>2.5</strong> Les sociétés sont responsables des dommages que leurs membres pourraient causer au mobilier, aux engins, au bâtiment et à ses abords. Les dégâts causés ou constatés par les utilisateurs sont annoncés immédiatement au concierge. Les frais de réparation seront à la charge de la société.</p>
+    <p><strong>2.6</strong> Les usagers doivent être chaussés de pantoufles utilisées uniquement en salle. Il est strictement interdit de pénétrer dans la salle de gymnastique avec des chaussures ou avec des pantoufles à semelle noire.</p>
+    <p><strong>2.7</strong> En principe, la galerie de la salle de gymnastique est fermée. Sur demande, elle sera ouverte pour accueillir le public.</p>
+    <p><strong>2.8</strong> Il est interdit :<br>a) de sortir les tapis de gymnastique ou engins quelconques de la salle ;<br>b) de fumer, de vendre et de consommer de la nourriture et des boissons dans la salle de gymnastique et sur la galerie.</p>
+    <p><strong>2.9</strong> En cas de manifestations sportives, les sociétés peuvent demander à la Municipalité la mise à disposition de la cafétéria.</p>
+    <p><strong>2.10</strong> Les jeux et activités susceptibles de causer des dommages aux locaux ne sont pas tolérés.</p>
+    <p><strong>2.11</strong> Les usagers doivent se conformer en tout temps aux directives du concierge.</p>
+    <p><strong>2.12</strong> L’autorisation d’utiliser la salle de gymnastique peut être retirée en tout temps en cas de négligence ou d’inobservation du présent règlement.</p>
+    <p>Règlement adopté par la Municipalité de Mies dans sa séance du 17 septembre 1996. Modifications admises par la Municipalité de Mies dans ses séances du 25 mars 2019 et du 18 mai 2020.</p>
+    </details>
+    ${details.pdf_path?'<p><button data-pdf="'+esc(details.pdf_path)+'">Ouvrir le PDF officiel</button></p>':''}</section>`;
 }
 function home({sessions,counts,mine,announcements,fresh}) {
   const next = sessions.find(row=>row.day+' '+row.ends.slice(0,5)>localNow());

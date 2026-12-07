@@ -1,4 +1,4 @@
-const cacheName = 'straight-ballin-static-v4';
+const cacheName = 'straight-ballin-static-v6';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([
     './index.html', './style.css', './app.js', './domain.js', './config.js', './club-logo.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon-180.png', './manifest.webmanifest'

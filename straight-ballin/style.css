@@ -68,3 +68,25 @@ header{padding-block:.6rem}
 .calendar-year h2{font-size:1rem;text-transform:capitalize}
 .session-price{color:var(--yellow);font-size:1.75rem;font-weight:850}
 .session-price span{color:var(--text);font-size:1rem;font-weight:600}
+
+.venue-rules summary{display:list-item;width:fit-content;max-width:100%;padding:.7rem .85rem;border-radius:.5rem;background:var(--yellow);color:var(--bg);font-weight:750;cursor:pointer}
+.venue-rules summary:focus-visible{outline:3px solid #85caff;outline-offset:3px}
+
+.section-banner h1{width:auto;max-width:100%;padding-right:.16em;font-size:clamp(1.75rem,8vw,4rem)}
+.sport-icon--court:before{width:.075em;left:50%;transform:translateX(-50%);border:0;background:currentColor}
+.sport-icon--court i,.sport-icon--court b{border:.075em solid;border-left:0;border-radius:0 50% 50% 0}
+.sport-icon--court b{left:auto;right:0;transform:scaleX(-1)}
+.calendar-weekday:last-of-type{color:var(--text)}
+.calendar-weekday:nth-child(-n+6){color:#9ca4b1}
+.calendar-inactive{display:grid;place-items:center;aspect-ratio:1;background:#121317;color:#858c99;border:1px solid #2c3038;border-radius:5px;font-size:clamp(.72rem,3vw,1.1rem)}
+.calendar-grid .calendar-day{border-color:var(--day-marker,#687386);background:#212733}
+.calendar-grid .calendar-day[data-status="confirmed"],.calendar-grid .calendar-day[data-status="planned"]{background:#183820}
+.calendar-grid .calendar-day[data-status="holiday"]{background:#29334b}
+.calendar-grid .calendar-day[data-status="choice"]{background:#3c3015}
+.calendar-grid .calendar-day[data-status="closed"]{background:#3a2229}
+[data-status="planned"]{--day-marker:#a5db94}
+[data-status="confirmed"]{--day-marker:#43ef83}
+[data-status="choice"]{--day-marker:var(--yellow)}
+[data-status="holiday"]{--day-marker:#9fbaff}
+[data-status="closed"]{--day-marker:#ff9a9c}
+.calendar-choice{margin:.65rem 0 0;color:var(--yellow);font-size:.9rem}

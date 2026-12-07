@@ -32,3 +32,31 @@ export function quarterTotals(sessions, year, quarter, billing) {
     closures:rows.filter(row=>row.status==='closed').length,
     cents:charges.reduce((total,row)=>total+Math.round(row.minutes*row.rate_cents/60),0)};
 }
+
+export const seasonStart = '2027-01-17';
+export function sundaySchedule(year, month, sessions) {
+  const dateStatuses = new Map();
+  const available = [];
+  const confirmed = new Set();
+  const closed = new Set();
+  for (const session of sessions) {
+    if (session.status === 'confirmed') confirmed.add(session.day);
+    else if (['closed','cancelled','no_basket'].includes(session.status)) closed.add(session.day);
+  }
+
+  for (const day of sundayDates(year, month)) {
+    if (holidayFor(day)) dateStatuses.set(day,'holiday');
+    else if (day < seasonStart) dateStatuses.set(day,'closed');
+    else if (confirmed.has(day)) dateStatuses.set(day,'confirmed');
+    else if (closed.has(day)) dateStatuses.set(day,'closed');
+    else available.push(day);
+  }
+
+  const confirmedCount = [...dateStatuses.values()].filter(status=>status==='confirmed').length;
+  const remaining = Math.max(0,3-confirmedCount);
+  const toChoose = year === 2027 && remaining > 0 && available.length > remaining ? remaining : 0;
+  for (const day of available) {
+    dateStatuses.set(day,remaining===0?'closed':year!==2027?'pending':toChoose?'choice':'planned');
+  }
+  return {dateStatuses,toChoose};
+}
